@@ -1,0 +1,728 @@
+/* ============================================================================
+   RWC TERMINAL — 5-THEME DESIGN ENGINE
+   1. obsidian-gold  (Default / Saved Original — untouched baseline)
+   2. editorial-ivory (Light Luxury Real-Estate Magazine)
+   3. cyber-terminal  (Tactical HUD / Monospace / Sharp 2px / Neon Cyan)
+   4. neo-brutal      (Pop-Art Architectural Studio / 2px Ink / Hard Shadow)
+   5. aurora-glass    (Floating VisionOS Glassmorphism / Mesh Aurora / Squircle)
+   ============================================================================ */
+
+/* Smooth theme transition only when switching, without hurting scroll perf */
+html[data-theme] body {
+  transition: background-color 180ms ease, color 180ms ease;
+}
+
+/* ============================================================================
+   THEME 2: EDITORIAL IVORY (Light Luxury Magazine)
+   ============================================================================ */
+html[data-theme="editorial-ivory"] body {
+  background-color: #F6F3EC !important;
+  color: #1C1917 !important;
+  font-family: 'Segoe UI', 'Inter', system-ui, -apple-system, sans-serif;
+}
+
+html[data-theme="editorial-ivory"] h1,
+html[data-theme="editorial-ivory"] h2,
+html[data-theme="editorial-ivory"] .rwc-brand-title {
+  font-family: 'Georgia', 'Cambria', 'Times New Roman', serif !important;
+  letter-spacing: -0.015em;
+}
+
+/* Canvas & Shell Surfaces */
+html[data-theme="editorial-ivory"] .rwc-app-shell,
+html[data-theme="editorial-ivory"] .rwc-main,
+html[data-theme="editorial-ivory"] .bg-\[\#080A0F\],
+html[data-theme="editorial-ivory"] .bg-\[\#0B0D12\],
+html[data-theme="editorial-ivory"] .bg-\[\#090B10\] {
+  background-color: #F6F3EC !important;
+  color: #1C1917;
+}
+
+html[data-theme="editorial-ivory"] .rwc-titlebar,
+html[data-theme="editorial-ivory"] .rwc-sidebar,
+html[data-theme="editorial-ivory"] .rwc-right-rail,
+html[data-theme="editorial-ivory"] .bg-\[\#0E1118\] {
+  background-color: #EFEAE0 !important;
+  border-color: #DFD7C8 !important;
+}
+
+html[data-theme="editorial-ivory"] .rwc-titlebar {
+  box-shadow: 0 1px 0 #DFD7C8;
+}
+
+/* Elevated Paper Cards & Panels */
+html[data-theme="editorial-ivory"] .bg-\[\#10131C\],
+html[data-theme="editorial-ivory"] .bg-\[\#12151E\],
+html[data-theme="editorial-ivory"] .bg-\[\#131722\],
+html[data-theme="editorial-ivory"] .bg-\[\#141824\],
+html[data-theme="editorial-ivory"] .bg-\[\#161B28\],
+html[data-theme="editorial-ivory"] .surface-card {
+  background: #FFFFFF !important;
+  border-color: #E5DDD0 !important;
+  box-shadow: 0 4px 18px rgba(28, 25, 23, 0.05), 0 1px 2px rgba(28, 25, 23, 0.04) !important;
+}
+
+html[data-theme="editorial-ivory"] .surface-card:hover {
+  border-color: #C27803 !important;
+  box-shadow: 0 10px 28px rgba(28, 25, 23, 0.1) !important;
+}
+
+/* Inputs & Interactive Subtle Surfaces */
+html[data-theme="editorial-ivory"] input,
+html[data-theme="editorial-ivory"] textarea,
+html[data-theme="editorial-ivory"] select {
+  background-color: #FAF8F3 !important;
+  border-color: #D8CFC0 !important;
+  color: #1C1917 !important;
+}
+
+html[data-theme="editorial-ivory"] input::placeholder,
+html[data-theme="editorial-ivory"] textarea::placeholder {
+  color: #9C9284 !important;
+}
+
+html[data-theme="editorial-ivory"] input:focus,
+html[data-theme="editorial-ivory"] textarea:focus,
+html[data-theme="editorial-ivory"] select:focus {
+  background-color: #FFFFFF !important;
+  border-color: #B45309 !important;
+}
+
+html[data-theme="editorial-ivory"] .bg-white\/\[0\.03\],
+html[data-theme="editorial-ivory"] .bg-white\/\[0\.04\],
+html[data-theme="editorial-ivory"] .bg-white\/\[0\.05\],
+html[data-theme="editorial-ivory"] .bg-white\/\[0\.06\],
+html[data-theme="editorial-ivory"] .bg-white\/\[0\.07\],
+html[data-theme="editorial-ivory"] .bg-white\/\[0\.08\] {
+  background-color: rgba(28, 25, 23, 0.045) !important;
+}
+
+html[data-theme="editorial-ivory"] .hover\:bg-white\/\[0\.04\]:hover,
+html[data-theme="editorial-ivory"] .hover\:bg-white\/\[0\.06\]:hover,
+html[data-theme="editorial-ivory"] .hover\:bg-white\/\[0\.07\]:hover,
+html[data-theme="editorial-ivory"] .hover\:bg-white\/\[0\.08\]:hover,
+html[data-theme="editorial-ivory"] .hover\:bg-white\/\[0\.12\]:hover,
+html[data-theme="editorial-ivory"] .hover\:bg-white\/10:hover {
+  background-color: rgba(28, 25, 23, 0.09) !important;
+}
+
+/* Borders */
+html[data-theme="editorial-ivory"] .border-white\/\[0\.05\],
+html[data-theme="editorial-ivory"] .border-white\/\[0\.06\],
+html[data-theme="editorial-ivory"] .border-white\/\[0\.07\],
+html[data-theme="editorial-ivory"] .border-white\/\[0\.08\],
+html[data-theme="editorial-ivory"] .border-white\/10,
+html[data-theme="editorial-ivory"] .border-white\/15 {
+  border-color: #E2DACB !important;
+}
+
+/* Typography Inversion (Espresso Ink) */
+html[data-theme="editorial-ivory"] .text-white {
+  color: #1C1917 !important;
+}
+html[data-theme="editorial-ivory"] .text-zinc-100,
+html[data-theme="editorial-ivory"] .text-zinc-200 {
+  color: #292524 !important;
+}
+html[data-theme="editorial-ivory"] .text-zinc-300 {
+  color: #44403C !important;
+}
+html[data-theme="editorial-ivory"] .text-zinc-400 {
+  color: #6B6258 !important;
+}
+html[data-theme="editorial-ivory"] .text-zinc-500 {
+  color: #8A7F72 !important;
+}
+
+/* Rich Terracotta / Champagne Accents */
+html[data-theme="editorial-ivory"] .bg-amber-400 {
+  background-color: #B45309 !important;
+  color: #FFFFFF !important;
+}
+html[data-theme="editorial-ivory"] .bg-amber-400:hover,
+html[data-theme="editorial-ivory"] .hover\:bg-amber-300:hover {
+  background-color: #92400E !important;
+}
+html[data-theme="editorial-ivory"] .text-amber-400,
+html[data-theme="editorial-ivory"] .text-amber-300 {
+  color: #B45309 !important;
+}
+html[data-theme="editorial-ivory"] .text-emerald-300,
+html[data-theme="editorial-ivory"] .text-emerald-400 {
+  color: #047857 !important;
+}
+html[data-theme="editorial-ivory"] .text-sky-300,
+html[data-theme="editorial-ivory"] .text-sky-400 {
+  color: #0369A1 !important;
+}
+html[data-theme="editorial-ivory"] .text-rose-200,
+html[data-theme="editorial-ivory"] .text-rose-300 {
+  color: #BE123C !important;
+}
+
+/* Sidebar Active Editorial Style */
+html[data-theme="editorial-ivory"] .rwc-nav-active {
+  background-color: #FFFFFF !important;
+  border-color: #D6C7B2 !important;
+  box-shadow: 0 3px 10px rgba(28, 25, 23, 0.06) !important;
+}
+html[data-theme="editorial-ivory"] .rwc-nav-active .rwc-nav-indicator {
+  background-color: #B45309 !important;
+}
+html[data-theme="editorial-ivory"] .rwc-brand-badge {
+  background: linear-gradient(135deg, #B45309 0%, #D97706 100%) !important;
+}
+html[data-theme="editorial-ivory"] .rwc-brand-badge svg {
+  color: #FFFFFF !important;
+}
+
+/* Protect Photo Overlays & Dark Scrims on 3:4 Cards */
+html[data-theme="editorial-ivory"] .aspect-\[3\/4\] .text-white,
+html[data-theme="editorial-ivory"] .overlay-text-shadow .text-white,
+html[data-theme="editorial-ivory"] .rwc-keep-dark .text-white {
+  color: #FFFFFF !important;
+}
+html[data-theme="editorial-ivory"] .aspect-\[3\/4\] .text-zinc-100,
+html[data-theme="editorial-ivory"] .aspect-\[3\/4\] .text-zinc-200,
+html[data-theme="editorial-ivory"] .aspect-\[3\/4\] .text-zinc-300,
+html[data-theme="editorial-ivory"] .rwc-keep-dark .text-zinc-200 {
+  color: #F4F4F5 !important;
+}
+html[data-theme="editorial-ivory"] .aspect-\[3\/4\] .text-amber-300,
+html[data-theme="editorial-ivory"] .aspect-\[3\/4\] .text-amber-400,
+html[data-theme="editorial-ivory"] .aspect-\[3\/4\] .text-amber-200 {
+  color: #FCD34D !important;
+}
+html[data-theme="editorial-ivory"] .aspect-\[3\/4\] .text-emerald-400,
+html[data-theme="editorial-ivory"] .aspect-\[3\/4\] .text-emerald-300 {
+  color: #34D399 !important;
+}
+html[data-theme="editorial-ivory"] .aspect-\[3\/4\] .bg-amber-400 {
+  background-color: #F5C518 !important;
+  color: #09090B !important;
+}
+html[data-theme="editorial-ivory"] .aspect-\[3\/4\] .border-white\/10,
+html[data-theme="editorial-ivory"] .aspect-\[3\/4\] .border-white\/15 {
+  border-color: rgba(255, 255, 255, 0.2) !important;
+}
+
+/* Scrollbar */
+html[data-theme="editorial-ivory"] ::-webkit-scrollbar-thumb {
+  background: rgba(28, 25, 23, 0.2);
+}
+html[data-theme="editorial-ivory"] ::-webkit-scrollbar-thumb:hover {
+  background: rgba(180, 83, 9, 0.65);
+}
+
+
+/* ============================================================================
+   THEME 3: CYBER TERMINAL (Tactical HUD / Monospace / Sharp 2px / Neon Cyan)
+   ============================================================================ */
+html[data-theme="cyber-terminal"] body {
+  background-color: #04070B !important;
+  color: #DFF8FF !important;
+  font-family: 'Cascadia Code', 'JetBrains Mono', 'Consolas', monospace !important;
+}
+
+html[data-theme="cyber-terminal"] .rwc-app-shell,
+html[data-theme="cyber-terminal"] .bg-\[\#080A0F\],
+html[data-theme="cyber-terminal"] .bg-\[\#0B0D12\],
+html[data-theme="cyber-terminal"] .bg-\[\#090B10\] {
+  background-color: #04070B !important;
+}
+
+/* Subtle tactical blueprint dot-grid on main workspace */
+html[data-theme="cyber-terminal"] .rwc-main {
+  background-color: #04070B !important;
+  background-image: radial-gradient(rgba(0, 240, 255, 0.14) 1px, transparent 1px) !important;
+  background-size: 22px 22px !important;
+}
+
+html[data-theme="cyber-terminal"] .rwc-titlebar,
+html[data-theme="cyber-terminal"] .rwc-sidebar,
+html[data-theme="cyber-terminal"] .rwc-right-rail,
+html[data-theme="cyber-terminal"] .bg-\[\#0E1118\] {
+  background-color: #060B12 !important;
+  border-color: rgba(0, 240, 255, 0.22) !important;
+}
+
+html[data-theme="cyber-terminal"] .rwc-titlebar {
+  box-shadow: 0 1px 14px rgba(0, 240, 255, 0.12);
+}
+
+/* Sharp 2px Tactical Chamfered Geometry */
+html[data-theme="cyber-terminal"] .rounded-3xl,
+html[data-theme="cyber-terminal"] .rounded-2xl,
+html[data-theme="cyber-terminal"] .rounded-xl,
+html[data-theme="cyber-terminal"] .rounded-lg,
+html[data-theme="cyber-terminal"] .rounded-md {
+  border-radius: 3px !important;
+}
+
+html[data-theme="cyber-terminal"] h1,
+html[data-theme="cyber-terminal"] h2,
+html[data-theme="cyber-terminal"] .rwc-brand-title {
+  text-transform: uppercase;
+  letter-spacing: 0.06em !important;
+}
+
+/* HUD Panels & Cards */
+html[data-theme="cyber-terminal"] .bg-\[\#10131C\],
+html[data-theme="cyber-terminal"] .bg-\[\#12151E\],
+html[data-theme="cyber-terminal"] .bg-\[\#131722\],
+html[data-theme="cyber-terminal"] .bg-\[\#141824\],
+html[data-theme="cyber-terminal"] .bg-\[\#161B28\],
+html[data-theme="cyber-terminal"] .surface-card {
+  background: linear-gradient(180deg, rgba(10, 20, 32, 0.96) 0%, rgba(6, 12, 20, 0.98) 100%) !important;
+  border-color: rgba(0, 240, 255, 0.24) !important;
+  box-shadow: inset 0 1px 0 rgba(0, 240, 255, 0.14), 0 0 18px rgba(0, 240, 255, 0.05) !important;
+}
+
+html[data-theme="cyber-terminal"] .surface-card:hover {
+  border-color: rgba(0, 240, 255, 0.8) !important;
+  box-shadow: 0 0 20px rgba(0, 240, 255, 0.22) !important;
+}
+
+/* Neon Cyan Primary Accents */
+html[data-theme="cyber-terminal"] .bg-amber-400 {
+  background-color: #00F0FF !important;
+  color: #04070B !important;
+  box-shadow: 0 0 16px rgba(0, 240, 255, 0.35) !important;
+}
+html[data-theme="cyber-terminal"] .bg-amber-400:hover,
+html[data-theme="cyber-terminal"] .hover\:bg-amber-300:hover {
+  background-color: #5CF6FF !important;
+}
+html[data-theme="cyber-terminal"] .text-amber-400,
+html[data-theme="cyber-terminal"] .text-amber-300 {
+  color: #00F0FF !important;
+}
+html[data-theme="cyber-terminal"] .bg-amber-400\/10,
+html[data-theme="cyber-terminal"] .bg-amber-400\/12,
+html[data-theme="cyber-terminal"] .bg-amber-400\/15 {
+  background-color: rgba(0, 240, 255, 0.12) !important;
+}
+html[data-theme="cyber-terminal"] .border-amber-400\/20,
+html[data-theme="cyber-terminal"] .border-amber-400\/25,
+html[data-theme="cyber-terminal"] .border-amber-400\/30,
+html[data-theme="cyber-terminal"] .border-amber-400\/50 {
+  border-color: rgba(0, 240, 255, 0.45) !important;
+}
+
+html[data-theme="cyber-terminal"] .rwc-brand-badge {
+  background: linear-gradient(135deg, #00F0FF 0%, #10B981 100%) !important;
+  box-shadow: 0 0 14px rgba(0, 240, 255, 0.45) !important;
+}
+
+html[data-theme="cyber-terminal"] .rwc-nav-active {
+  background-color: rgba(0, 240, 255, 0.1) !important;
+  border-color: rgba(0, 240, 255, 0.5) !important;
+  box-shadow: inset 0 0 14px rgba(0, 240, 255, 0.1) !important;
+}
+html[data-theme="cyber-terminal"] .rwc-nav-active .rwc-nav-indicator {
+  background-color: #00F0FF !important;
+  box-shadow: 0 0 10px #00F0FF;
+}
+
+html[data-theme="cyber-terminal"] input,
+html[data-theme="cyber-terminal"] textarea,
+html[data-theme="cyber-terminal"] select {
+  background-color: #03060A !important;
+  border-color: rgba(0, 240, 255, 0.25) !important;
+  color: #DFF8FF !important;
+}
+
+html[data-theme="cyber-terminal"] input:focus,
+html[data-theme="cyber-terminal"] textarea:focus,
+html[data-theme="cyber-terminal"] select:focus {
+  border-color: #00F0FF !important;
+  box-shadow: 0 0 12px rgba(0, 240, 255, 0.25) !important;
+}
+
+html[data-theme="cyber-terminal"] ::-webkit-scrollbar-thumb {
+  background: rgba(0, 240, 255, 0.35);
+  border-radius: 0px;
+}
+html[data-theme="cyber-terminal"] ::-webkit-scrollbar-thumb:hover {
+  background: #00F0FF;
+}
+
+
+/* ============================================================================
+   THEME 4: NEO-BRUTALIST STUDIO (Bold 2px Ink / Hard Offset Shadow / Pop)
+   ============================================================================ */
+html[data-theme="neo-brutal"] body {
+  background-color: #FFFDF5 !important;
+  color: #111111 !important;
+  font-family: 'Segoe UI', 'Inter', system-ui, sans-serif;
+}
+
+html[data-theme="neo-brutal"] .rwc-app-shell,
+html[data-theme="neo-brutal"] .bg-\[\#080A0F\],
+html[data-theme="neo-brutal"] .bg-\[\#0B0D12\],
+html[data-theme="neo-brutal"] .bg-\[\#090B10\] {
+  background-color: #FFFDF5 !important;
+  color: #111111;
+}
+
+/* Drafting dot-paper canvas */
+html[data-theme="neo-brutal"] .rwc-main {
+  background-color: #FFFDF5 !important;
+  background-image: radial-gradient(rgba(17, 17, 17, 0.14) 1px, transparent 1px) !important;
+  background-size: 18px 18px !important;
+}
+
+html[data-theme="neo-brutal"] .rwc-titlebar {
+  background-color: #FFD400 !important;
+  border-bottom: 2.5px solid #111111 !important;
+  color: #111111 !important;
+}
+
+html[data-theme="neo-brutal"] .rwc-sidebar,
+html[data-theme="neo-brutal"] .bg-\[\#0E1118\] {
+  background-color: #F7F1DF !important;
+  border-right: 2.5px solid #111111 !important;
+}
+
+html[data-theme="neo-brutal"] .rwc-right-rail {
+  background-color: #F7F1DF !important;
+  border-left: 2.5px solid #111111 !important;
+}
+
+/* Chunky Semi-Sharp 6px Corners */
+html[data-theme="neo-brutal"] .rounded-3xl,
+html[data-theme="neo-brutal"] .rounded-2xl {
+  border-radius: 8px !important;
+}
+html[data-theme="neo-brutal"] .rounded-xl,
+html[data-theme="neo-brutal"] .rounded-lg {
+  border-radius: 6px !important;
+}
+
+/* Thick Black Borders + Hard Offset Shadows */
+html[data-theme="neo-brutal"] .bg-\[\#10131C\],
+html[data-theme="neo-brutal"] .bg-\[\#12151E\],
+html[data-theme="neo-brutal"] .bg-\[\#131722\],
+html[data-theme="neo-brutal"] .bg-\[\#141824\],
+html[data-theme="neo-brutal"] .bg-\[\#161B28\],
+html[data-theme="neo-brutal"] .surface-card {
+  background: #FFFFFF !important;
+  border: 2px solid #111111 !important;
+  box-shadow: 4px 4px 0px #111111 !important;
+}
+
+html[data-theme="neo-brutal"] .surface-card {
+  transition: transform 120ms ease, box-shadow 120ms ease !important;
+}
+
+html[data-theme="neo-brutal"] .surface-card:hover {
+  transform: translate(-2px, -2px);
+  box-shadow: 6px 6px 0px #111111 !important;
+}
+
+html[data-theme="neo-brutal"] .border-white\/\[0\.05\],
+html[data-theme="neo-brutal"] .border-white\/\[0\.06\],
+html[data-theme="neo-brutal"] .border-white\/\[0\.07\],
+html[data-theme="neo-brutal"] .border-white\/\[0\.08\],
+html[data-theme="neo-brutal"] .border-white\/10,
+html[data-theme="neo-brutal"] .border-white\/15 {
+  border-color: #111111 !important;
+}
+
+/* Bold Black Typography */
+html[data-theme="neo-brutal"] h1,
+html[data-theme="neo-brutal"] h2,
+html[data-theme="neo-brutal"] .rwc-brand-title {
+  font-weight: 900 !important;
+  letter-spacing: -0.02em;
+}
+
+html[data-theme="neo-brutal"] .text-white,
+html[data-theme="neo-brutal"] .text-zinc-100,
+html[data-theme="neo-brutal"] .text-zinc-200 {
+  color: #111111 !important;
+}
+html[data-theme="neo-brutal"] .text-zinc-300 {
+  color: #262626 !important;
+}
+html[data-theme="neo-brutal"] .text-zinc-400,
+html[data-theme="neo-brutal"] .text-zinc-500 {
+  color: #4A4A4A !important;
+}
+
+/* Inputs */
+html[data-theme="neo-brutal"] input,
+html[data-theme="neo-brutal"] textarea,
+html[data-theme="neo-brutal"] select {
+  background-color: #FFFFFF !important;
+  border: 2px solid #111111 !important;
+  color: #111111 !important;
+  font-weight: 600;
+}
+
+html[data-theme="neo-brutal"] .bg-white\/\[0\.03\],
+html[data-theme="neo-brutal"] .bg-white\/\[0\.04\],
+html[data-theme="neo-brutal"] .bg-white\/\[0\.05\],
+html[data-theme="neo-brutal"] .bg-white\/\[0\.06\],
+html[data-theme="neo-brutal"] .bg-white\/\[0\.07\],
+html[data-theme="neo-brutal"] .bg-white\/\[0\.08\] {
+  background-color: #FFFFFF !important;
+}
+
+/* Punchy Canary Yellow & Cobalt Accents */
+html[data-theme="neo-brutal"] .bg-amber-400 {
+  background-color: #FFD400 !important;
+  color: #111111 !important;
+  border: 2px solid #111111 !important;
+  box-shadow: 2.5px 2.5px 0px #111111 !important;
+  font-weight: 800 !important;
+}
+html[data-theme="neo-brutal"] .bg-amber-400:hover,
+html[data-theme="neo-brutal"] .hover\:bg-amber-300:hover {
+  background-color: #FFE047 !important;
+}
+
+html[data-theme="neo-brutal"] .text-amber-400,
+html[data-theme="neo-brutal"] .text-amber-300 {
+  color: #B45309 !important;
+}
+html[data-theme="neo-brutal"] .text-emerald-300,
+html[data-theme="neo-brutal"] .text-emerald-400 {
+  color: #047857 !important;
+}
+html[data-theme="neo-brutal"] .text-sky-300,
+html[data-theme="neo-brutal"] .text-sky-400 {
+  color: #1D4ED8 !important;
+}
+
+html[data-theme="neo-brutal"] .rwc-brand-badge {
+  background: #111111 !important;
+  border: 2px solid #111111 !important;
+}
+html[data-theme="neo-brutal"] .rwc-brand-badge svg {
+  color: #FFD400 !important;
+}
+
+html[data-theme="neo-brutal"] .rwc-nav-active {
+  background-color: #FFD400 !important;
+  border: 2px solid #111111 !important;
+  box-shadow: 3px 3px 0px #111111 !important;
+  color: #111111 !important;
+}
+html[data-theme="neo-brutal"] .rwc-nav-active .rwc-nav-indicator {
+  display: none;
+}
+
+/* Protect Photo Overlays on 3:4 Cards */
+html[data-theme="neo-brutal"] .aspect-\[3\/4\] .text-white,
+html[data-theme="neo-brutal"] .overlay-text-shadow .text-white,
+html[data-theme="neo-brutal"] .rwc-keep-dark .text-white {
+  color: #FFFFFF !important;
+}
+html[data-theme="neo-brutal"] .aspect-\[3\/4\] .text-zinc-100,
+html[data-theme="neo-brutal"] .aspect-\[3\/4\] .text-zinc-200,
+html[data-theme="neo-brutal"] .aspect-\[3\/4\] .text-zinc-300,
+html[data-theme="neo-brutal"] .rwc-keep-dark .text-zinc-200 {
+  color: #F4F4F5 !important;
+}
+html[data-theme="neo-brutal"] .aspect-\[3\/4\] .text-amber-300,
+html[data-theme="neo-brutal"] .aspect-\[3\/4\] .text-amber-400 {
+  color: #FFD400 !important;
+}
+html[data-theme="neo-brutal"] .aspect-\[3\/4\] .text-emerald-400,
+html[data-theme="neo-brutal"] .aspect-\[3\/4\] .text-emerald-300 {
+  color: #34D399 !important;
+}
+html[data-theme="neo-brutal"] .aspect-\[3\/4\] .bg-amber-400 {
+  box-shadow: none !important;
+  border-width: 1px !important;
+}
+
+html[data-theme="neo-brutal"] ::-webkit-scrollbar-thumb {
+  background: #111111;
+  border-radius: 2px;
+}
+
+
+/* ============================================================================
+   THEME 5: AURORA LIQUID GLASS (iOS 26 / Apple Liquid Glass Refractive UI)
+   ============================================================================ */
+html[data-theme="aurora-glass"] body {
+  background-color: #060A18 !important;
+  color: #F8FAFC !important;
+  font-family: -apple-system, BlinkMacSystemFont, 'SF Pro Display', 'Inter', 'Segoe UI', sans-serif;
+}
+
+/* Deep Luminous Refractive Aurora Backdrop (gives real color behind liquid glass) */
+html[data-theme="aurora-glass"] .rwc-app-shell {
+  background:
+    radial-gradient(52% 48% at 10% 8%, rgba(56, 189, 248, 0.34) 0%, transparent 62%),
+    radial-gradient(48% 52% at 88% 12%, rgba(139, 92, 246, 0.36) 0%, transparent 60%),
+    radial-gradient(46% 48% at 82% 88%, rgba(16, 185, 129, 0.24) 0%, transparent 60%),
+    radial-gradient(52% 45% at 18% 92%, rgba(236, 72, 153, 0.22) 0%, transparent 64%),
+    linear-gradient(150deg, #070B1A 0%, #0A1328 50%, #0E0B24 100%) !important;
+}
+
+html[data-theme="aurora-glass"] .rwc-main,
+html[data-theme="aurora-glass"] .bg-\[\#080A0F\],
+html[data-theme="aurora-glass"] .bg-\[\#0B0D12\],
+html[data-theme="aurora-glass"] .bg-\[\#090B10\] {
+  background: transparent !important;
+}
+
+/* Floating Liquid Glass Titlebar with Specular Top/Bottom Rim */
+html[data-theme="aurora-glass"] .rwc-titlebar {
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.14) 0%, rgba(255, 255, 255, 0.05) 100%) !important;
+  backdrop-filter: blur(30px) saturate(200%) brightness(1.06);
+  margin: 10px 12px 0 12px;
+  border-radius: 9999px !important;
+  border: 1px solid rgba(255, 255, 255, 0.24) !important;
+  box-shadow:
+    inset 0 1px 1px rgba(255, 255, 255, 0.48),
+    inset 0 -1px 1px rgba(255, 255, 255, 0.08),
+    0 12px 32px rgba(3, 7, 20, 0.42);
+}
+
+/* Detached Floating Liquid Glass Left Sidebar & Right Utility Rail */
+html[data-theme="aurora-glass"] .rwc-sidebar,
+html[data-theme="aurora-glass"] .rwc-right-rail {
+  background: linear-gradient(160deg, rgba(255, 255, 255, 0.13) 0%, rgba(255, 255, 255, 0.045) 52%, rgba(255, 255, 255, 0.08) 100%) !important;
+  backdrop-filter: blur(32px) saturate(210%) brightness(1.05);
+  border-radius: 26px !important;
+  border: 1px solid rgba(255, 255, 255, 0.22) !important;
+  box-shadow:
+    inset 0 1.5px 1px rgba(255, 255, 255, 0.42),
+    inset 1px 0 0 rgba(255, 255, 255, 0.18),
+    inset 0 -1px 1px rgba(255, 255, 255, 0.08),
+    0 18px 46px rgba(2, 6, 20, 0.45);
+}
+
+html[data-theme="aurora-glass"] .rwc-sidebar {
+  margin: 12px 0 12px 12px;
+}
+
+html[data-theme="aurora-glass"] .rwc-right-rail {
+  margin: 12px 12px 12px 0;
+}
+
+/* iOS Liquid Glass Squircle & Capsule Geometry */
+html[data-theme="aurora-glass"] .rounded-3xl {
+  border-radius: 28px !important;
+}
+html[data-theme="aurora-glass"] .rounded-2xl {
+  border-radius: 24px !important;
+}
+html[data-theme="aurora-glass"] .rounded-xl {
+  border-radius: 18px !important;
+}
+html[data-theme="aurora-glass"] .rwc-nav-item {
+  border-radius: 9999px !important;
+  padding-left: 14px !important;
+  padding-right: 14px !important;
+}
+
+/* Liquid Glass Panels & Cards (Specular Rim + Gloss Sheen, GPU-optimized for 120fps) */
+html[data-theme="aurora-glass"] .bg-\[\#10131C\],
+html[data-theme="aurora-glass"] .bg-\[\#12151E\],
+html[data-theme="aurora-glass"] .bg-\[\#131722\],
+html[data-theme="aurora-glass"] .bg-\[\#141824\],
+html[data-theme="aurora-glass"] .bg-\[\#161B28\],
+html[data-theme="aurora-glass"] .surface-card {
+  background: linear-gradient(150deg, rgba(255, 255, 255, 0.14) 0%, rgba(255, 255, 255, 0.045) 48%, rgba(255, 255, 255, 0.085) 100%) !important;
+  border-color: rgba(255, 255, 255, 0.22) !important;
+  box-shadow:
+    inset 0 1px 1px rgba(255, 255, 255, 0.38),
+    inset 0 -1px 1px rgba(255, 255, 255, 0.07),
+    0 12px 34px rgba(3, 8, 24, 0.4) !important;
+}
+
+html[data-theme="aurora-glass"] .surface-card:hover {
+  border-color: rgba(186, 230, 253, 0.6) !important;
+  box-shadow:
+    inset 0 1.5px 1.5px rgba(255, 255, 255, 0.55),
+    0 16px 40px rgba(56, 189, 248, 0.24) !important;
+}
+
+/* Translucent Glass Controls */
+html[data-theme="aurora-glass"] .bg-white\/\[0\.03\],
+html[data-theme="aurora-glass"] .bg-white\/\[0\.04\],
+html[data-theme="aurora-glass"] .bg-white\/\[0\.05\],
+html[data-theme="aurora-glass"] .bg-white\/\[0\.06\] {
+  background-color: rgba(255, 255, 255, 0.09) !important;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.22);
+}
+
+/* Luminous Liquid-Glass Ice-Cyan / Iridescent Accents */
+html[data-theme="aurora-glass"] .bg-amber-400 {
+  background: linear-gradient(135deg, rgba(186, 230, 253, 0.96) 0%, rgba(125, 211, 252, 0.92) 48%, rgba(196, 181, 253, 0.94) 100%) !important;
+  color: #061325 !important;
+  border: 1px solid rgba(255, 255, 255, 0.65) !important;
+  box-shadow:
+    inset 0 1.5px 1px rgba(255, 255, 255, 0.85),
+    0 8px 24px rgba(56, 189, 248, 0.36) !important;
+}
+html[data-theme="aurora-glass"] .bg-amber-400:hover,
+html[data-theme="aurora-glass"] .hover\:bg-amber-300:hover {
+  filter: brightness(1.06);
+}
+
+html[data-theme="aurora-glass"] .text-amber-400,
+html[data-theme="aurora-glass"] .text-amber-300 {
+  color: #7DD3FC !important;
+}
+html[data-theme="aurora-glass"] .bg-amber-400\/10,
+html[data-theme="aurora-glass"] .bg-amber-400\/12,
+html[data-theme="aurora-glass"] .bg-amber-400\/15 {
+  background: linear-gradient(135deg, rgba(125, 211, 252, 0.22), rgba(196, 181, 253, 0.18)) !important;
+}
+html[data-theme="aurora-glass"] .border-amber-400\/20,
+html[data-theme="aurora-glass"] .border-amber-400\/25,
+html[data-theme="aurora-glass"] .border-amber-400\/30,
+html[data-theme="aurora-glass"] .border-amber-400\/50 {
+  border-color: rgba(186, 230, 253, 0.45) !important;
+}
+
+html[data-theme="aurora-glass"] .rwc-brand-badge {
+  background: linear-gradient(135deg, #E0F2FE 0%, #38BDF8 50%, #A78BFA 100%) !important;
+  border-radius: 9999px !important;
+  box-shadow: inset 0 1px 1px rgba(255, 255, 255, 0.9), 0 4px 14px rgba(56, 189, 248, 0.45);
+}
+
+/* iOS Liquid Glass Active Capsule Pill */
+html[data-theme="aurora-glass"] .rwc-nav-active {
+  background: linear-gradient(135deg, rgba(255, 255, 255, 0.24) 0%, rgba(125, 211, 252, 0.18) 55%, rgba(196, 181, 253, 0.2) 100%) !important;
+  border: 1px solid rgba(255, 255, 255, 0.42) !important;
+  box-shadow:
+    inset 0 1.5px 1px rgba(255, 255, 255, 0.62),
+    inset 0 -1px 1px rgba(255, 255, 255, 0.12),
+    0 8px 22px rgba(14, 165, 233, 0.22) !important;
+}
+html[data-theme="aurora-glass"] .rwc-nav-active .rwc-nav-indicator {
+  display: none;
+}
+
+html[data-theme="aurora-glass"] input,
+html[data-theme="aurora-glass"] textarea,
+html[data-theme="aurora-glass"] select {
+  background-color: rgba(255, 255, 255, 0.08) !important;
+  border-color: rgba(255, 255, 255, 0.22) !important;
+  color: #F8FAFC !important;
+  box-shadow: inset 0 1px 1px rgba(255, 255, 255, 0.18);
+}
+
+html[data-theme="aurora-glass"] input:focus,
+html[data-theme="aurora-glass"] textarea:focus,
+html[data-theme="aurora-glass"] select:focus {
+  background-color: rgba(255, 255, 255, 0.13) !important;
+  border-color: rgba(186, 230, 253, 0.78) !important;
+  box-shadow:
+    inset 0 1px 1px rgba(255, 255, 255, 0.35),
+    0 0 0 3px rgba(56, 189, 248, 0.22) !important;
+}
+
+html[data-theme="aurora-glass"] ::-webkit-scrollbar-thumb {
+  background: rgba(255, 255, 255, 0.28);
+}
+html[data-theme="aurora-glass"] ::-webkit-scrollbar-thumb:hover {
+  background: rgba(186, 230, 253, 0.72);
+}

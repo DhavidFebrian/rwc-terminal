@@ -1,0 +1,277 @@
+const DEFAULT_APPS_SCRIPT_URL =
+  'https://script.google.com/macros/s/AKfycbxigpXtPgjTlAKhTDLeTm_UlVrVtXs3864ybMElNbNA2Yz8sMBXhjPAtZ_NxVQn8qQQ/exec';
+
+class SheetsService {
+  constructor() {
+    this.appsScriptUrl = DEFAULT_APPS_SCRIPT_URL;
+    this.cache = new Map();
+  }
+
+  getCached(key, ttlMs = 90000) {
+    const entry = this.cache.get(key);
+    if (entry && Date.now() - entry.at < ttlMs) return entry.value;
+    return null;
+  }
+
+  setCached(key, value) {
+    this.cache.set(key, { at: Date.now(), value });
+    if (this.cache.size > 40) {
+      this.cache.delete(this.cache.keys().next().value);
+    }
+  }
+
+  invalidatePrefix(prefix) {
+    for (const k of this.cache.keys()) {
+      if (k.startsWith(prefix)) this.cache.delete(k);
+    }
+  }
+
+  setUrl(url) {
+    if (url && url.trim()) {
+      this.appsScriptUrl = url.trim();
+    } else {
+      this.appsScriptUrl = DEFAULT_APPS_SCRIPT_URL;
+    }
+  }
+
+  getUrl() {
+    return this.appsScriptUrl || DEFAULT_APPS_SCRIPT_URL;
+  }
+
+  async getJson(params = {}) {
+    const base = this.getUrl();
+    const url = new URL(base);
+    Object.entries(params).forEach(([k, v]) => {
+      if (v !== undefined && v !== null && v !== '') {
+        url.searchParams.set(k, String(v));
+      }
+    });
+
+    const res = await fetch(url.toString(), {
+      method: 'GET',
+      redirect: 'follow',
+      signal: AbortSignal.timeout(30000),
+    });
+
+    if (!res.ok) {
+      throw new Error(`Apps Script HTTP ${res.status}`);
+    }
+
+    const text = await res.text();
+    try {
+      return JSON.parse(text);
+    } catch {
+      throw new Error('Respons Google Apps Script bukan JSON valid.');
+    }
+  }
+
+  async postJson(payload = {}) {
+    const base = this.getUrl();
+    const res = await fetch(base, {
+      method: 'POST',
+      redirect: 'follow',
+      headers: {
+        'Content-Type': 'text/plain;charset=utf-8',
+      },
+      body: JSON.stringify(payload),
+      signal: AbortSignal.timeout(30000),
+    });
+
+    if (!res.ok) {
+      throw new Error(`Apps Script POST HTTP ${res.status}`);
+    }
+
+    const text = await res.text();
+    try {
+      return JSON.parse(text);
+    } catch {
+      return { status: 'success', message: text };
+    }
+  }
+
+  // --- Production Schedules & Edit Foto Tasks ---
+  async getSchedules(sheetName, force = false) {
+    const key = `schedules:${sheetName}`;
+    if (!force) {
+      const hit = this.getCached(key);
+      if (hit) return hit;
+    }
+    const data = await this.getJson({ sheetName });
+    const result = {
+      ok: true,
+      schedules: Array.isArray(data.schedules) ? data.schedules : [],
+      editFotoTasks: Array.isArray(data.editFotoTasks) ? data.editFotoTasks : [],
+    };
+    this.setCached(key, result);
+    return result;
+  }
+
+  async mutateSchedule(payload) {
+    const data = await this.postJson(payload);
+    if (data.status === 'error') {
+      return { ok: false, error: data.message || 'Gagal memperbarui jadwal.' };
+    }
+    this.invalidatePrefix('schedules:');
+    return { ok: true, data };
+  }
+
+  async mutateEditFotoTask(payload) {
+    const data = await this.postJson(payload);
+    if (data.status === 'error') {
+      return { ok: false, error: data.message || 'Gagal memperbarui tugas edit foto.' };
+    }
+    this.invalidatePrefix('schedules:');
+    return { ok: true, data };
+  }
+
+  // --- Weekly Meeting ---
+  async getWeeklyMeeting(sheetName, force = false) {
+    const key = `meeting:${sheetName}`;
+    if (!force) {
+      const hit = this.getCached(key);
+      if (hit) return hit;
+    }
+    const data = await this.getJson({
+      action: 'get_all_weekly_meeting_listings',
+      sheetName,
+    });
+    if (data.status === 'error') {
+      return { ok: false, error: data.message || 'Gagal memuat Weekly Meeting.' };
+    }
+    const rawListings = Array.isArray(data.listings) ? data.listings : [];
+    const resolvedSheet = data.sheetName || sheetName;
+
+    // Enrich with accurate `meHighlighted` (blue #2563eb bg + white text) via per-date endpoint
+    const uniqueDates = Array.from(
+      new Set(rawListings.map((l) => String(l.date || '').slice(0, 10)).filter(Boolean))
+    );
+    const highlightMap = new Map();
+    if (uniqueDates.length > 0) {
+      const dateResults = await Promise.all(
+        uniqueDates.map((d) =>
+          this.getJson({
+            action: 'get_weekly_meeting_listings',
+            sheetName: resolvedSheet,
+            date: d,
+          }).catch(() => null)
+        )
+      );
+      dateResults.forEach((dr) => {
+        if (dr && Array.isArray(dr.listings)) {
+          dr.listings.forEach((item) => {
+            const k = `${String(item.date || '').slice(0, 10)}::${item.no || item.row}::${item.idListing}`;
+            highlightMap.set(k, Boolean(item.meHighlighted));
+          });
+        }
+      });
+    }
+
+    const listings = rawListings.map((item) => {
+      const k = `${String(item.date || '').slice(0, 10)}::${item.no || item.row}::${item.idListing}`;
+      const meHighlighted = highlightMap.has(k) ? highlightMap.get(k) : Boolean(item.meHighlighted);
+      return {
+        ...item,
+        row: item.row || item.no,
+        meHighlighted,
+      };
+    });
+
+    const result = {
+      ok: true,
+      sheetName: resolvedSheet,
+      listings,
+    };
+    this.setCached(key, result);
+    return result;
+  }
+
+  async getYearlyWeeklyMeeting() {
+    const data = await this.getJson({
+      action: 'get_yearly_weekly_meeting_listings',
+    });
+    if (data.status === 'error') {
+      return { ok: false, error: data.message || 'Gagal memuat data tahunan.' };
+    }
+    return { ok: true, data };
+  }
+
+  async getYearlyIgHistory() {
+    const data = await this.getJson({
+      action: 'get_yearly_ig_posting_history',
+    });
+    if (data.status === 'error') {
+      return { ok: false, error: data.message || 'Gagal memuat riwayat IG.' };
+    }
+    return { ok: true, history: data.history || {} };
+  }
+
+  async mutateWeeklyMeeting(payload) {
+    const data = await this.postJson(payload);
+    if (data.status === 'error') {
+      return { ok: false, error: data.message || 'Gagal memperbarui Weekly Meeting.' };
+    }
+    this.invalidatePrefix('meeting:');
+    return { ok: true, data };
+  }
+
+  // --- Absensi Weekly Meeting ---
+  async getAbsensi(monthIndex, force = false) {
+    const key = `absensi:${monthIndex}`;
+    if (!force) {
+      const hit = this.getCached(key);
+      if (hit) return hit;
+    }
+    const data = await this.getJson({
+      action: 'get_absensi_meeting',
+      monthIndex,
+    });
+    if (data.status === 'error') {
+      return { ok: false, error: data.message || 'Gagal memuat absensi.' };
+    }
+    const result = {
+      ok: true,
+      monthIndex: data.monthIndex ?? monthIndex,
+      dates: Array.isArray(data.dates) ? data.dates : [],
+      marketingList: Array.isArray(data.marketingList) ? data.marketingList : [],
+      dateTotals: Array.isArray(data.dateTotals) ? data.dateTotals : [],
+    };
+    this.setCached(key, result);
+    return result;
+  }
+
+  async updateAbsensi({ row, col, present }) {
+    const data = await this.postJson({
+      action: 'update_absensi_meeting',
+      row,
+      col,
+      present,
+    });
+    if (data.status === 'error') {
+      return { ok: false, error: data.message || 'Gagal update absensi.' };
+    }
+    this.invalidatePrefix('absensi:');
+    return { ok: true, data };
+  }
+
+  // --- Saved Captions ---
+  async getCaptions() {
+    const data = await this.getJson({ action: 'get_captions' });
+    if (data.status === 'error') {
+      return { ok: false, error: data.message || 'Gagal memuat caption.' };
+    }
+    return { ok: true, captions: data.captions || data.data || [] };
+  }
+
+  async saveCaption(payload) {
+    const data = await this.postJson({
+      action: 'save_caption',
+      ...payload,
+    });
+    if (data.status === 'error') {
+      return { ok: false, error: data.message || 'Gagal menyimpan caption.' };
+    }
+    return { ok: true, data };
+  }
+}
+
+module.exports = { SheetsService, DEFAULT_APPS_SCRIPT_URL };
