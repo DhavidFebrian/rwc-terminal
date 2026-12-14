@@ -30,6 +30,7 @@ import {
 import MultiSelect from '../components/MultiSelect';
 import { useAutoRefresh } from '../utils/useAutoRefresh';
 import { useLanguage } from '../utils/i18n';
+import { seedPortalCards } from '../utils/pageCache';
 import EditImagesModal from '../components/modals/EditImagesModal';
 import DownloadDesignModal from '../components/modals/DownloadDesignModal';
 import DownloadSelectedModal from '../components/modals/DownloadSelectedModal';
@@ -303,7 +304,9 @@ export default function DashboardPage({
       setLoading(true);
       const res = await window.rwcApi.fetchListings({ ...f, forceRefresh });
       if (res.ok) {
-        setListings(res.listings || []);
+        const list = res.listings || [];
+        seedPortalCards(list);
+        setListings(list);
         setVisibleCount(24);
         setPagination(res.pagination || { currentPage: 1, totalPages: 1, hasNext: false, hasPrev: false });
         if (res.filterOptions) setFilterOptions(res.filterOptions);

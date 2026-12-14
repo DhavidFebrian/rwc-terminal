@@ -21,6 +21,12 @@ import {
 } from 'lucide-react';
 import { getMonthOptions, getCurrentSheetName, formatIndoDate, detectSessionType } from '../utils/months';
 import { useAutoRefresh } from '../utils/useAutoRefresh';
+import {
+  portalCardCache,
+  schedulesSheetCache,
+  seedPortalCards,
+  getPortalSnapshot,
+} from '../utils/pageCache';
 
 const EMPTY_SCHEDULE = {
   idListing: '',
@@ -221,10 +227,10 @@ export default function ProductionPage({ addToast, settings, onJumpToUpload, onJ
   const [statusFilter, setStatusFilter] = useState('ALL'); // 'ALL' | 'AKTIF' | 'DONE'
   const [staffFilter, setStaffFilter] = useState('ALL');
 
-  const [schedules, setSchedules] = useState([]);
-  const [portalMap, setPortalMap] = useState({});
-  const fetchedIdsRef = useRef(new Set());
-  const [loading, setLoading] = useState(true);
+  const [schedules, setSchedules] = useState(() => schedulesSheetCache.get(getCurrentSheetName()) || []);
+  const [portalMap, setPortalMap] = useState(() => getPortalSnapshot());
+  const fetchedIdsRef = useRef(new Set(Array.from(portalCardCache.keys())));
+  const [loading, setLoading] = useState(() => !schedulesSheetCache.has(getCurrentSheetName()));
   const [busyKey, setBusyKey] = useState('');
 
   const [scheduleModal, setScheduleModal] = useState(null);
@@ -232,14 +238,22 @@ export default function ProductionPage({ addToast, settings, onJumpToUpload, onJ
 
   const loadData = useCallback(
     async (silent = false) => {
-      if (!silent) setLoading(true);
+      const cached = schedulesSheetCache.get(sheetName);
+      if (cached && !silent) {
+        setSchedules(cached);
+        setLoading(false);
+      } else if (!silent) {
+        setLoading(true);
+      }
       const res = await window.rwcApi.getSchedules({ sheetName, force: silent });
       if (res.ok) {
-        setSchedules(res.schedules || []);
+        const list = res.schedules || [];
+        schedulesSheetCache.set(sheetName, list);
+        setSchedules(list);
       } else if (!silent) {
         addToast({ type: 'error', title: 'Gagal Memuat Spreadsheet', message: res.error });
       }
-      if (!silent) setLoading(false);
+      setLoading(false);
     },
     [sheetName, addToast]
   );
@@ -248,8 +262,8 @@ export default function ProductionPage({ addToast, settings, onJumpToUpload, onJ
     loadData(false);
   }, [loadData]);
 
-  // Silent auto-refresh every 45s
-  useAutoRefresh(() => loadData(true), 45000, true);
+  // Silent auto-refresh every 60s
+  useAutoRefresh(() => loadData(true), 60000, true);
 
   // Batch-fetch portal thumbnails once per ID
   useEffect(() => {
@@ -267,6 +281,7 @@ export default function ProductionPage({ addToast, settings, onJumpToUpload, onJ
       .fetchListings({ rawListingIds: missing.join(','), pageSize: 100, pageNumber: 1 })
       .then((res) => {
         if (!res.ok || !res.listings) return;
+        seedPortalCards(res.listings);
         setPortalMap((prev) => {
           const next = { ...prev };
           res.listings.forEach((p) => {

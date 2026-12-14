@@ -26,6 +26,12 @@ import {
 } from 'lucide-react';
 import { getMonthOptions, getCurrentSheetName, formatIndoDate } from '../utils/months';
 import { useAutoRefresh } from '../utils/useAutoRefresh';
+import {
+  portalCardCache,
+  meetingSheetCache,
+  seedPortalCards,
+  getPortalSnapshot,
+} from '../utils/pageCache';
 
 const KETERANGAN_PRESETS = [
   { value: 'HOT PROPERTY', color: 'bg-orange-500/20 text-orange-300 border-orange-500/30' },
@@ -289,10 +295,10 @@ export default function WeeklyMeetingPage({ addToast, settings, onJumpToUpload, 
   const [selectedDate, setSelectedDate] = useState('ALL');
   const [query, setQuery] = useState('');
 
-  const [listings, setListings] = useState([]);
-  const [portalMap, setPortalMap] = useState({});
-  const fetchedIdsRef = useRef(new Set());
-  const [loading, setLoading] = useState(true);
+  const [listings, setListings] = useState(() => meetingSheetCache.get(getCurrentSheetName()) || []);
+  const [portalMap, setPortalMap] = useState(() => getPortalSnapshot());
+  const fetchedIdsRef = useRef(new Set(Array.from(portalCardCache.keys())));
+  const [loading, setLoading] = useState(() => !meetingSheetCache.has(getCurrentSheetName()));
   const [busyKey, setBusyKey] = useState('');
 
   // Add / Edit Modal
@@ -310,16 +316,24 @@ export default function WeeklyMeetingPage({ addToast, settings, onJumpToUpload, 
 
   const loadData = useCallback(
     async (silent = false) => {
-      if (!silent) setLoading(true);
+      const cached = meetingSheetCache.get(sheetName);
+      if (cached && !silent) {
+        setListings(cached);
+        setSelectedDate((prev) => (prev === 'ALL' ? pickCurrentWeekMeetingDate(cached) : prev));
+        setLoading(false);
+      } else if (!silent) {
+        setLoading(true);
+      }
       const res = await window.rwcApi.getWeeklyMeeting({ sheetName, force: silent });
       if (res.ok) {
         const list = res.listings || [];
+        meetingSheetCache.set(sheetName, list);
         setListings(list);
         if (!silent) setSelectedDate(pickCurrentWeekMeetingDate(list));
       } else if (!silent) {
         addToast({ type: 'error', title: 'Gagal Memuat Weekly Meeting', message: res.error });
       }
-      if (!silent) setLoading(false);
+      setLoading(false);
     },
     [sheetName, addToast, pickCurrentWeekMeetingDate]
   );
@@ -328,8 +342,8 @@ export default function WeeklyMeetingPage({ addToast, settings, onJumpToUpload, 
     loadData(false);
   }, [loadData]);
 
-  // Silent auto-refresh every 45s
-  useAutoRefresh(() => loadData(true), 45000, true);
+  // Silent auto-refresh every 60s
+  useAutoRefresh(() => loadData(true), 60000, true);
 
   const uniqueDates = useMemo(() => {
     const set = new Set(listings.map((l) => l.date).filter(Boolean));

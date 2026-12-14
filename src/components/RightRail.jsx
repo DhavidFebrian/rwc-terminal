@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, memo } from 'react';
 import {
   PanelRightClose,
   PanelRightOpen,
@@ -20,8 +20,7 @@ import { useLanguage } from '../utils/i18n';
 function formatWibClock(date) {
   const hh = String(date.getHours()).padStart(2, '0');
   const mm = String(date.getMinutes()).padStart(2, '0');
-  const ss = String(date.getSeconds()).padStart(2, '0');
-  return `${hh}:${mm}:${ss}`;
+  return `${hh}:${mm}`;
 }
 
 function formatLocalizedDate(date, lang) {
@@ -35,7 +34,44 @@ function formatLocalizedDate(date, lang) {
   return `${days[date.getDay()]}, ${date.getDate()} ${months[date.getMonth()]} ${date.getFullYear()}`;
 }
 
-export default function RightRail({
+// Isolated clock widget so ticks never re-render the rest of RightRail
+const LiveClockWidget = memo(function LiveClockWidget({ collapsed, lang }) {
+  const [now, setNow] = useState(() => new Date());
+
+  useEffect(() => {
+    const t = setInterval(() => setNow(new Date()), 15000);
+    return () => clearInterval(t);
+  }, []);
+
+  if (collapsed) {
+    return (
+      <div
+        className="flex flex-col items-center justify-center py-2 rounded-xl bg-white/[0.03] border border-white/[0.06]"
+        title={`${formatWibClock(now)} WIB • ${formatLocalizedDate(now, lang)}`}
+      >
+        <Clock className="w-3.5 h-3.5 text-amber-400 mb-0.5" />
+        <span className="text-[9px] font-mono font-bold text-zinc-200">{formatWibClock(now)}</span>
+      </div>
+    );
+  }
+
+  return (
+    <div className="p-3 rounded-xl bg-white/[0.03] border border-white/[0.06] space-y-0.5">
+      <div className="flex items-center justify-between">
+        <span className="text-[10px] font-bold uppercase tracking-wider text-zinc-500 flex items-center gap-1">
+          <Clock className="w-3 h-3 text-amber-400" /> WIB
+        </span>
+        <span className="w-1.5 h-1.5 rounded-full bg-emerald-400" />
+      </div>
+      <div className="text-lg font-mono font-extrabold text-white tracking-tight leading-tight">
+        {formatWibClock(now)}
+      </div>
+      <div className="text-[11px] text-zinc-400">{formatLocalizedDate(now, lang)}</div>
+    </div>
+  );
+});
+
+const RightRail = memo(function RightRail({
   collapsed,
   onToggleCollapse,
   activeThemeId = DEFAULT_THEME_ID,
@@ -47,7 +83,6 @@ export default function RightRail({
   settings,
 }) {
   const { lang, t } = useLanguage();
-  const [now, setNow] = useState(() => new Date());
   const [note, setNote] = useState(() => {
     try {
       return localStorage.getItem('rwc_quick_note') || '';
@@ -55,11 +90,6 @@ export default function RightRail({
       return '';
     }
   });
-
-  useEffect(() => {
-    const t = setInterval(() => setNow(new Date()), 1000);
-    return () => clearInterval(t);
-  }, []);
 
   const handleNoteChange = (val) => {
     setNote(val);
@@ -101,30 +131,7 @@ export default function RightRail({
         </div>
 
         {/* Live Clock Widget */}
-        {!collapsed ? (
-          <div className="p-3 rounded-xl bg-white/[0.03] border border-white/[0.06] space-y-0.5">
-            <div className="flex items-center justify-between">
-              <span className="text-[10px] font-bold uppercase tracking-wider text-zinc-500 flex items-center gap-1">
-                <Clock className="w-3 h-3 text-amber-400" /> WIB
-              </span>
-              <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse" />
-            </div>
-            <div className="text-lg font-mono font-extrabold text-white tracking-tight leading-tight">
-              {formatWibClock(now)}
-            </div>
-            <div className="text-[11px] text-zinc-400">{formatLocalizedDate(now, lang)}</div>
-          </div>
-        ) : (
-          <div
-            className="flex flex-col items-center justify-center py-2 rounded-xl bg-white/[0.03] border border-white/[0.06]"
-            title={`${formatWibClock(now)} WIB • ${formatLocalizedDate(now, lang)}`}
-          >
-            <Clock className="w-3.5 h-3.5 text-amber-400 mb-0.5" />
-            <span className="text-[9px] font-mono font-bold text-zinc-200">
-              {String(now.getHours()).padStart(2, '0')}:{String(now.getMinutes()).padStart(2, '0')}
-            </span>
-          </div>
-        )}
+        <LiveClockWidget collapsed={collapsed} lang={lang} />
 
         {/* Quick 5-Theme Switcher */}
         <div className="space-y-1.5">
@@ -285,4 +292,6 @@ export default function RightRail({
       </div>
     </aside>
   );
-}
+});
+
+export default RightRail;

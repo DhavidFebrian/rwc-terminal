@@ -570,31 +570,35 @@ html[data-theme="aurora-glass"] .bg-\[\#090B10\] {
   background: transparent !important;
 }
 
-/* Floating Liquid Glass Titlebar with Specular Top/Bottom Rim */
+/* Floating Liquid Glass Titlebar with Specular Top/Bottom Rim (GPU-optimized) */
 html[data-theme="aurora-glass"] .rwc-titlebar {
   background: linear-gradient(180deg, rgba(255, 255, 255, 0.14) 0%, rgba(255, 255, 255, 0.05) 100%) !important;
-  backdrop-filter: blur(30px) saturate(200%) brightness(1.06);
+  backdrop-filter: blur(16px) saturate(165%);
+  transform: translateZ(0);
+  contain: layout style;
   margin: 10px 12px 0 12px;
   border-radius: 9999px !important;
   border: 1px solid rgba(255, 255, 255, 0.24) !important;
   box-shadow:
     inset 0 1px 1px rgba(255, 255, 255, 0.48),
     inset 0 -1px 1px rgba(255, 255, 255, 0.08),
-    0 12px 32px rgba(3, 7, 20, 0.42);
+    0 10px 26px rgba(3, 7, 20, 0.38);
 }
 
-/* Detached Floating Liquid Glass Left Sidebar & Right Utility Rail */
+/* Detached Floating Liquid Glass Left Sidebar & Right Utility Rail (GPU-optimized) */
 html[data-theme="aurora-glass"] .rwc-sidebar,
 html[data-theme="aurora-glass"] .rwc-right-rail {
   background: linear-gradient(160deg, rgba(255, 255, 255, 0.13) 0%, rgba(255, 255, 255, 0.045) 52%, rgba(255, 255, 255, 0.08) 100%) !important;
-  backdrop-filter: blur(32px) saturate(210%) brightness(1.05);
+  backdrop-filter: blur(16px) saturate(165%);
+  transform: translateZ(0);
+  contain: layout style;
   border-radius: 26px !important;
   border: 1px solid rgba(255, 255, 255, 0.22) !important;
   box-shadow:
     inset 0 1.5px 1px rgba(255, 255, 255, 0.42),
     inset 1px 0 0 rgba(255, 255, 255, 0.18),
     inset 0 -1px 1px rgba(255, 255, 255, 0.08),
-    0 18px 46px rgba(2, 6, 20, 0.45);
+    0 14px 36px rgba(2, 6, 20, 0.4);
 }
 
 html[data-theme="aurora-glass"] .rwc-sidebar {

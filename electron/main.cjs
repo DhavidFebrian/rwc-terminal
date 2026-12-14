@@ -198,8 +198,10 @@ ipcMain.handle('settings:save', (_, settings) => saveSettings(settings));
 ipcMain.handle('rwc:login', async (_, { email, password }) => {
   try {
     const res = await rwcService.login(email, password);
-    if (res.ok && email && password) {
-      saveSettings({ email, password });
+    if (res.ok) {
+      if (email && password) saveSettings({ email, password });
+      // Pre-warm current month Sheets data in background so Task Edit / Weekly Meeting / Production open in 0ms
+      sheetsService.prefetchCurrentMonth();
     }
     return res;
   } catch (err) {

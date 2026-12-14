@@ -19,7 +19,7 @@ export default function Titlebar({ userEmail, isConnected, onQuickSearch, update
   const [isMaximized, setIsMaximized] = useState(false);
   const [quickId, setQuickId] = useState('');
   const [zoom, setZoom] = useState(1.0);
-  const [appVersion, setAppVersion] = useState('1.2.0');
+  const [appVersion, setAppVersion] = useState('1.2.1');
 
   useEffect(() => {
     window.rwcApi?.getAppVersion?.().then((v) => {
@@ -73,7 +73,7 @@ export default function Titlebar({ userEmail, isConnected, onQuickSearch, update
             <button
               type="button"
               onClick={onOpenUpdate}
-              className="app-no-drag inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-emerald-500/20 hover:bg-emerald-500/35 border border-emerald-400/40 text-emerald-300 text-[10px] font-bold transition-colors animate-pulse"
+              className="app-no-drag inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-emerald-500/20 hover:bg-emerald-500/35 border border-emerald-400/40 text-emerald-300 text-[10px] font-bold transition-colors"
               title={`Update v${updateInfo.latestVersion} tersedia! Klik untuk install.`}
             >
               <ArrowUpCircle className="w-3 h-3" />

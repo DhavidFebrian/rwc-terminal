@@ -17,6 +17,13 @@ import {
 } from 'lucide-react';
 import { getMonthOptions, getCurrentSheetName, formatIndoDate } from '../utils/months';
 import { useAutoRefresh } from '../utils/useAutoRefresh';
+import {
+  portalCardCache,
+  meetingSheetCache,
+  schedulesSheetCache,
+  seedPortalCards,
+  getPortalSnapshot,
+} from '../utils/pageCache';
 
 const HARI_ID = ['Minggu', 'Senin', 'Selasa', 'Rabu', 'Kamis', 'Jumat', 'Sabtu'];
 const BULAN_ID = [
@@ -255,33 +262,48 @@ export default function TaskEditPage({ addToast, settings, onJumpToUpload, onJum
   const [pascaFilter, setPascaFilter] = useState('Semua');
   const [query, setQuery] = useState('');
 
-  const [meetingListings, setMeetingListings] = useState([]);
-  const [schedules, setSchedules] = useState([]);
-  const [portalMap, setPortalMap] = useState({});
-  const fetchedIdsRef = useRef(new Set());
-  const [loading, setLoading] = useState(true);
+  const [meetingListings, setMeetingListings] = useState(() => meetingSheetCache.get(getCurrentSheetName()) || []);
+  const [schedules, setSchedules] = useState(() => schedulesSheetCache.get(getCurrentSheetName()) || []);
+  const [portalMap, setPortalMap] = useState(() => getPortalSnapshot());
+  const fetchedIdsRef = useRef(new Set(Array.from(portalCardCache.keys())));
+  const [loading, setLoading] = useState(() => !meetingSheetCache.has(getCurrentSheetName()));
   const [busyKey, setBusyKey] = useState('');
 
   const loadData = useCallback(
-    async (silent = false) => {
-      if (!silent) setLoading(true);
+    async ({ silent = false, force = false } = {}) => {
+      const hasCached = meetingSheetCache.has(sheetName) && schedulesSheetCache.has(sheetName);
+      if (hasCached && !force) {
+        setMeetingListings(meetingSheetCache.get(sheetName) || []);
+        setSchedules(schedulesSheetCache.get(sheetName) || []);
+        setLoading(false);
+      } else if (!silent) {
+        setLoading(true);
+      }
       const [mRes, sRes] = await Promise.all([
-        window.rwcApi.getWeeklyMeeting({ sheetName, force: !silent }),
-        window.rwcApi.getSchedules({ sheetName, force: !silent }),
+        window.rwcApi.getWeeklyMeeting({ sheetName, force }),
+        window.rwcApi.getSchedules({ sheetName, force }),
       ]);
-      if (mRes.ok) setMeetingListings(mRes.listings || []);
-      if (sRes.ok) setSchedules(sRes.schedules || []);
-      if (!silent) setLoading(false);
+      if (mRes.ok) {
+        const list = mRes.listings || [];
+        meetingSheetCache.set(sheetName, list);
+        setMeetingListings(list);
+      }
+      if (sRes.ok) {
+        const list = sRes.schedules || [];
+        schedulesSheetCache.set(sheetName, list);
+        setSchedules(list);
+      }
+      setLoading(false);
     },
     [sheetName]
   );
 
   useEffect(() => {
-    loadData(false);
+    loadData({ silent: false, force: false });
   }, [loadData]);
 
-  // Silent auto-refresh every 45s
-  useAutoRefresh(() => loadData(true), 45000, true);
+  // Silent auto-refresh every 60s
+  useAutoRefresh(() => loadData({ silent: true, force: true }), 60000, true);
 
   const weekBounds = useMemo(() => getCurrentWeekBoundsIso(), []);
 
@@ -356,6 +378,7 @@ export default function TaskEditPage({ addToast, settings, onJumpToUpload, onJum
       .fetchListings({ rawListingIds: missingIds.join(','), pageSize: 100, pageNumber: 1 })
       .then((res) => {
         if (!res.ok || !res.listings) return;
+        seedPortalCards(res.listings);
         setPortalMap((prev) => {
           const next = { ...prev };
           res.listings.forEach((p) => {
@@ -467,7 +490,7 @@ export default function TaskEditPage({ addToast, settings, onJumpToUpload, onJum
           </select>
 
           <button
-            onClick={() => loadData(false)}
+            onClick={() => loadData({ silent: false, force: true })}
             disabled={loading}
             className="p-2 rounded-xl bg-white/[0.04] hover:bg-white/[0.08] text-zinc-300 border border-white/[0.08]"
           >

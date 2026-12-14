@@ -1,3 +1,8 @@
+const dns = require('dns');
+if (typeof dns.setDefaultResultOrder === 'function') {
+  dns.setDefaultResultOrder('ipv4first');
+}
+
 const DEFAULT_APPS_SCRIPT_URL =
   'https://script.google.com/macros/s/AKfycbxigpXtPgjTlAKhTDLeTm_UlVrVtXs3864ybMElNbNA2Yz8sMBXhjPAtZ_NxVQn8qQQ/exec';
 
@@ -5,12 +10,37 @@ class SheetsService {
   constructor() {
     this.appsScriptUrl = DEFAULT_APPS_SCRIPT_URL;
     this.cache = new Map();
+    this.inFlight = new Map();
   }
 
-  getCached(key, ttlMs = 90000) {
+  getCached(key, ttlMs = 180000) {
     const entry = this.cache.get(key);
     if (entry && Date.now() - entry.at < ttlMs) return entry.value;
     return null;
+  }
+
+  async dedupe(key, fn) {
+    if (this.inFlight.has(key)) {
+      return this.inFlight.get(key);
+    }
+    const p = Promise.resolve()
+      .then(fn)
+      .finally(() => {
+        this.inFlight.delete(key);
+      });
+    this.inFlight.set(key, p);
+    return p;
+  }
+
+  prefetchCurrentMonth() {
+    const months = [
+      'JANUARI', 'FEBRUARI', 'MARET', 'APRIL', 'MEI', 'JUNI',
+      'JULI', 'AGUSTUS', 'SEPTEMBER', 'OKTOBER', 'NOVEMBER', 'DESEMBER',
+    ];
+    const now = new Date();
+    const sheetName = `${months[now.getMonth()]} ${now.getFullYear()}`;
+    this.getWeeklyMeeting(sheetName, false).catch(() => {});
+    this.getSchedules(sheetName, false).catch(() => {});
   }
 
   setCached(key, value) {
@@ -96,14 +126,16 @@ class SheetsService {
       const hit = this.getCached(key);
       if (hit) return hit;
     }
-    const data = await this.getJson({ sheetName });
-    const result = {
-      ok: true,
-      schedules: Array.isArray(data.schedules) ? data.schedules : [],
-      editFotoTasks: Array.isArray(data.editFotoTasks) ? data.editFotoTasks : [],
-    };
-    this.setCached(key, result);
-    return result;
+    return this.dedupe(key, async () => {
+      const data = await this.getJson({ sheetName });
+      const result = {
+        ok: true,
+        schedules: Array.isArray(data.schedules) ? data.schedules : [],
+        editFotoTasks: Array.isArray(data.editFotoTasks) ? data.editFotoTasks : [],
+      };
+      this.setCached(key, result);
+      return result;
+    });
   }
 
   async mutateSchedule(payload) {
@@ -131,58 +163,60 @@ class SheetsService {
       const hit = this.getCached(key);
       if (hit) return hit;
     }
-    const data = await this.getJson({
-      action: 'get_all_weekly_meeting_listings',
-      sheetName,
-    });
-    if (data.status === 'error') {
-      return { ok: false, error: data.message || 'Gagal memuat Weekly Meeting.' };
-    }
-    const rawListings = Array.isArray(data.listings) ? data.listings : [];
-    const resolvedSheet = data.sheetName || sheetName;
-
-    // Enrich with accurate `meHighlighted` (blue #2563eb bg + white text) via per-date endpoint
-    const uniqueDates = Array.from(
-      new Set(rawListings.map((l) => String(l.date || '').slice(0, 10)).filter(Boolean))
-    );
-    const highlightMap = new Map();
-    if (uniqueDates.length > 0) {
-      const dateResults = await Promise.all(
-        uniqueDates.map((d) =>
-          this.getJson({
-            action: 'get_weekly_meeting_listings',
-            sheetName: resolvedSheet,
-            date: d,
-          }).catch(() => null)
-        )
-      );
-      dateResults.forEach((dr) => {
-        if (dr && Array.isArray(dr.listings)) {
-          dr.listings.forEach((item) => {
-            const k = `${String(item.date || '').slice(0, 10)}::${item.no || item.row}::${item.idListing}`;
-            highlightMap.set(k, Boolean(item.meHighlighted));
-          });
-        }
+    return this.dedupe(key, async () => {
+      const data = await this.getJson({
+        action: 'get_all_weekly_meeting_listings',
+        sheetName,
       });
-    }
+      if (data.status === 'error') {
+        return { ok: false, error: data.message || 'Gagal memuat Weekly Meeting.' };
+      }
+      const rawListings = Array.isArray(data.listings) ? data.listings : [];
+      const resolvedSheet = data.sheetName || sheetName;
 
-    const listings = rawListings.map((item) => {
-      const k = `${String(item.date || '').slice(0, 10)}::${item.no || item.row}::${item.idListing}`;
-      const meHighlighted = highlightMap.has(k) ? highlightMap.get(k) : Boolean(item.meHighlighted);
-      return {
-        ...item,
-        row: item.row || item.no,
-        meHighlighted,
+      // Enrich with accurate `meHighlighted` (blue #2563eb bg + white text) via per-date endpoint
+      const uniqueDates = Array.from(
+        new Set(rawListings.map((l) => String(l.date || '').slice(0, 10)).filter(Boolean))
+      );
+      const highlightMap = new Map();
+      if (uniqueDates.length > 0) {
+        const dateResults = await Promise.all(
+          uniqueDates.map((d) =>
+            this.getJson({
+              action: 'get_weekly_meeting_listings',
+              sheetName: resolvedSheet,
+              date: d,
+            }).catch(() => null)
+          )
+        );
+        dateResults.forEach((dr) => {
+          if (dr && Array.isArray(dr.listings)) {
+            dr.listings.forEach((item) => {
+              const k = `${String(item.date || '').slice(0, 10)}::${item.no || item.row}::${item.idListing}`;
+              highlightMap.set(k, Boolean(item.meHighlighted));
+            });
+          }
+        });
+      }
+
+      const listings = rawListings.map((item) => {
+        const k = `${String(item.date || '').slice(0, 10)}::${item.no || item.row}::${item.idListing}`;
+        const meHighlighted = highlightMap.has(k) ? highlightMap.get(k) : Boolean(item.meHighlighted);
+        return {
+          ...item,
+          row: item.row || item.no,
+          meHighlighted,
+        };
+      });
+
+      const result = {
+        ok: true,
+        sheetName: resolvedSheet,
+        listings,
       };
+      this.setCached(key, result);
+      return result;
     });
-
-    const result = {
-      ok: true,
-      sheetName: resolvedSheet,
-      listings,
-    };
-    this.setCached(key, result);
-    return result;
   }
 
   async getYearlyWeeklyMeeting() {
