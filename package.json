@@ -1,6 +1,6 @@
 {
   "name": "rwc-terminal",
-  "version": "1.3.0",
+  "version": "1.4.0",
   "description": "RWC Terminal - Ray White Cipete Social Media Dashboard & Photo Automation Suite",
   "main": "electron/main.cjs",
   "author": "Ray White Cipete",

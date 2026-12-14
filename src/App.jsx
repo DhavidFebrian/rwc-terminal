@@ -50,6 +50,7 @@ export default function App() {
     }
   });
   const [quickSearchId, setQuickSearchId] = useState('');
+  const [quickResetTick, setQuickResetTick] = useState(0);
   const [uploadTargetId, setUploadTargetId] = useState('');
   const [mockupTargetId, setMockupTargetId] = useState('');
   const [detailListing, setDetailListing] = useState(null);
@@ -172,11 +173,18 @@ export default function App() {
     addToast({ type: 'info', title: 'Logout', message: 'Sesi Anda telah diakhiri.' });
   };
 
-  const handleQuickSearch = (id) => {
+  const handleQuickSearch = useCallback((id) => {
     setDetailListing(null);
     setActiveTab('dashboard');
     setQuickSearchId(id);
-  };
+  }, []);
+
+  const handleClearQuickSearchRefresh = useCallback(() => {
+    setDetailListing(null);
+    setQuickSearchId('');
+    setActiveTab('dashboard');
+    setQuickResetTick((n) => n + 1);
+  }, []);
 
   const handleJumpToUpload = (id) => {
     setDetailListing(null);
@@ -255,6 +263,7 @@ export default function App() {
         userEmail={settings?.email || loginEmail}
         isConnected={isConnected}
         onQuickSearch={handleQuickSearch}
+        onClearQuickSearch={handleClearQuickSearchRefresh}
         updateInfo={updateInfo}
         onOpenUpdate={() => handleSelectTab('settings')}
         activeTab={activeTab}
@@ -352,6 +361,7 @@ export default function App() {
             <div className={activeTab === 'dashboard' && !detailListing ? 'h-full' : 'hidden'}>
               <DashboardPage
                 quickSearchId={quickSearchId}
+                quickResetTick={quickResetTick}
                 onClearQuickSearch={() => setQuickSearchId('')}
                 addToast={addToast}
                 settings={settings}

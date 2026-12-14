@@ -265,6 +265,7 @@ const ListingCard = memo(function ListingCard({
 
 export default function DashboardPage({
   quickSearchId,
+  quickResetTick,
   onClearQuickSearch,
   addToast,
   settings,
@@ -323,15 +324,26 @@ export default function DashboardPage({
     loadListings(appliedFilters);
   }, [appliedFilters, loadListings]);
 
-  // Silent background auto-refresh every 45 seconds
+  // Handle quick search clear (X) from titlebar: reset ID filter & immediately refresh listings
+  useEffect(() => {
+    if (quickResetTick > 0) {
+      const next = { ...INITIAL_FILTERS, pageNumber: 1 };
+      setFilters(next);
+      setAppliedFilters(next);
+      loadListings(next, true);
+    }
+  }, [quickResetTick, loadListings]);
+
+  // Silent background auto-refresh every 30 seconds (plus window focus via useAutoRefresh)
   useAutoRefresh(() => {
     window.rwcApi.fetchListings({ ...appliedFilters, forceRefresh: true }).then((res) => {
       if (res.ok && res.listings) {
+        seedPortalCards(res.listings);
         setListings(res.listings);
         if (res.pagination) setPagination(res.pagination);
       }
     });
-  }, 45000, true);
+  }, 30000, true);
 
   // Progressive reveal as user scrolls (keeps DOM lightweight and 60fps smooth)
   useEffect(() => {

@@ -293,26 +293,55 @@ export default function ProductionPage({ addToast, settings, onJumpToUpload, onJ
   }, [schedules]);
 
   const handleAutoFillFromPortal = async (idListing) => {
-    if (!idListing?.trim()) return;
+    const cleanId = String(idListing || '').replace(/\D/g, '');
+    if (!cleanId) return;
     setLookingUp(true);
-    const res = await window.rwcApi.lookupListing(idListing.trim());
+    const cachedCard = portalCardCache.get(cleanId);
+    const [lookupRes, cardRes] = await Promise.all([
+      window.rwcApi.lookupListing(cleanId).catch(() => ({ ok: false })),
+      cachedCard?.area
+        ? Promise.resolve({ ok: true, listings: [cachedCard] })
+        : window.rwcApi.fetchListings({ rawListingIds: cleanId, pageSize: 1, pageNumber: 1 }).catch(() => ({ ok: false })),
+    ]);
     setLookingUp(false);
-    if (res.ok && (res.listing || res.detail)) {
-      const agent = res.detail?.agents?.[0]?.name || res.listing?.agent || '';
-      const area = res.listing?.area || res.detail?.title || '';
+
+    const card = cardRes?.ok && cardRes.listings?.[0] ? cardRes.listings[0] : cachedCard;
+    if (card) seedPortalCards([card]);
+
+    if ((lookupRes?.ok && (lookupRes.listing || lookupRes.detail)) || card) {
+      // Collect ALL marketing executive names (supports 2, 3+ MEs)
+      const detailAgents = (lookupRes?.detail?.agents || [])
+        .map((a) => String(a.name || '').trim())
+        .filter(Boolean);
+      const allAgents =
+        detailAgents.length > 0
+          ? Array.from(new Set(detailAgents)).join(' / ')
+          : card?.agent || lookupRes?.listing?.agent || '';
+
+      // Pick ONLY clean Area/Location name (never full long listing title)
+      let cleanArea = String(card?.area || lookupRes?.listing?.area || '').trim();
+      if (!cleanArea && lookupRes?.detail?.title) {
+        const m = String(lookupRes.detail.title).match(/\bdi\s+([^,|•\n]{3,45})/i);
+        if (m) cleanArea = m[1].trim();
+      }
+
       setScheduleModal((prev) =>
         prev
           ? {
               ...prev,
               data: {
                 ...prev.data,
-                namaMe: agent || prev.data.namaMe,
-                lokasi: area || prev.data.lokasi,
+                namaMe: allAgents || prev.data.namaMe,
+                lokasi: cleanArea || prev.data.lokasi,
               },
             }
           : prev
       );
-      addToast({ type: 'success', title: `Auto-Fill #${idListing}`, message: `ME: ${agent || '-'}` });
+      addToast({
+        type: 'success',
+        title: `Auto-Fill #${cleanId}`,
+        message: `${allAgents || '-'} • ${cleanArea || 'Area belum tersedia'}`,
+      });
     } else {
       addToast({ type: 'info', title: 'Tidak ditemukan di portal', message: 'Isi Nama ME & Lokasi secara manual.' });
     }
@@ -664,41 +693,78 @@ export default function ProductionPage({ addToast, settings, onJumpToUpload, onJ
 
               <div className="grid grid-cols-2 gap-3">
                 <div>
-                  <label className="block text-zinc-400 font-medium mb-1">Tanggal</label>
+                  <label className="block text-zinc-400 font-medium mb-1">Tanggal (Klik untuk Kalender)</label>
                   <input
                     type="date"
                     value={scheduleModal.data.tanggal}
+                    onClick={(e) => {
+                      try {
+                        e.currentTarget.showPicker?.();
+                      } catch {}
+                    }}
                     onChange={(e) =>
                       setScheduleModal({ ...scheduleModal, data: { ...scheduleModal.data, tanggal: e.target.value } })
                     }
-                    className="w-full h-9 px-3 rounded-lg bg-[#080A0F] border border-white/10 text-white outline-none focus:border-amber-400/50"
+                    className="w-full h-9 px-3 rounded-lg bg-[#080A0F] border border-white/10 text-white outline-none focus:border-amber-400/50 cursor-pointer [color-scheme:dark]"
                   />
                 </div>
                 <div>
-                  <label className="block text-zinc-400 font-medium mb-1">Jam</label>
-                  <input
-                    type="text"
-                    value={scheduleModal.data.jam}
-                    onChange={(e) =>
-                      setScheduleModal({ ...scheduleModal, data: { ...scheduleModal.data, jam: e.target.value } })
-                    }
-                    placeholder="10:00"
-                    className="w-full h-9 px-3 rounded-lg bg-[#080A0F] border border-white/10 text-white outline-none focus:border-amber-400/50"
-                  />
+                  <label className="block text-zinc-400 font-medium mb-1">Jam (Pilih / Ketik Manual)</label>
+                  <div className="flex gap-1.5">
+                    <input
+                      type="text"
+                      list="rwc-jam-presets"
+                      value={scheduleModal.data.jam}
+                      onChange={(e) =>
+                        setScheduleModal({ ...scheduleModal, data: { ...scheduleModal.data, jam: e.target.value } })
+                      }
+                      placeholder="10:00"
+                      className="flex-1 min-w-0 h-9 px-3 rounded-lg bg-[#080A0F] border border-white/10 text-white font-mono outline-none focus:border-amber-400/50"
+                    />
+                    <input
+                      type="time"
+                      aria-label="Pilih jam"
+                      value={/^\d{2}:\d{2}$/.test(scheduleModal.data.jam || '') ? scheduleModal.data.jam : ''}
+                      onClick={(e) => {
+                        try {
+                          e.currentTarget.showPicker?.();
+                        } catch {}
+                      }}
+                      onChange={(e) =>
+                        setScheduleModal({ ...scheduleModal, data: { ...scheduleModal.data, jam: e.target.value } })
+                      }
+                      className="w-10 h-9 px-1.5 rounded-lg bg-[#080A0F] border border-white/10 text-white outline-none focus:border-amber-400/50 cursor-pointer [color-scheme:dark]"
+                      title="Pilih jam dari jam picker"
+                    />
+                  </div>
+                  <datalist id="rwc-jam-presets">
+                    {['08:00', '09:00', '09:30', '10:00', '10:30', '11:00', '13:00', '13:30', '14:00', '14:30', '15:00', '16:00', '17:00'].map((tm) => (
+                      <option key={tm} value={tm} />
+                    ))}
+                  </datalist>
                 </div>
               </div>
 
               <div className="grid grid-cols-3 gap-3">
                 <div>
                   <label className="block text-zinc-400 font-medium mb-1">Staff</label>
-                  <input
-                    type="text"
-                    value={scheduleModal.data.staff}
+                  <select
+                    value={scheduleModal.data.staff || 'David'}
                     onChange={(e) =>
                       setScheduleModal({ ...scheduleModal, data: { ...scheduleModal.data, staff: e.target.value } })
                     }
-                    className="w-full h-9 px-3 rounded-lg bg-[#080A0F] border border-white/10 text-white outline-none focus:border-amber-400/50"
-                  />
+                    className="w-full h-9 px-2.5 rounded-lg bg-[#080A0F] border border-white/10 text-white outline-none focus:border-amber-400/50"
+                  >
+                    {Array.from(
+                      new Set(
+                        ['David', 'Alan', 'David, Alan', scheduleModal.data.staff].filter(Boolean)
+                      )
+                    ).map((st) => (
+                      <option key={st} value={st} className="bg-[#12151E]">
+                        {st}
+                      </option>
+                    ))}
+                  </select>
                 </div>
                 <div>
                   <label className="block text-zinc-400 font-medium mb-1">Tipe Sesi</label>
@@ -722,6 +788,7 @@ export default function ProductionPage({ addToast, settings, onJumpToUpload, onJ
                   <label className="block text-zinc-400 font-medium mb-1">Status</label>
                   <input
                     type="text"
+                    list="rwc-status-presets"
                     value={scheduleModal.data.status}
                     onChange={(e) =>
                       setScheduleModal({ ...scheduleModal, data: { ...scheduleModal.data, status: e.target.value } })
@@ -729,6 +796,10 @@ export default function ProductionPage({ addToast, settings, onJumpToUpload, onJ
                     placeholder="Pending / DONE"
                     className="w-full h-9 px-3 rounded-lg bg-[#080A0F] border border-white/10 text-white outline-none focus:border-amber-400/50"
                   />
+                  <datalist id="rwc-status-presets">
+                    <option value="Pending" />
+                    <option value="DONE" />
+                  </datalist>
                 </div>
               </div>
             </div>

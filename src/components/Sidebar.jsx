@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useState, useRef, memo } from 'react';
 import {
   LayoutGrid,
   DownloadCloud,
@@ -44,13 +44,49 @@ const NAV_SECTIONS = [
   },
 ];
 
-export default function Sidebar({ activeTab, onSelectTab, collapsed, onToggleCollapse }) {
+const Sidebar = memo(function Sidebar({ activeTab, onSelectTab, collapsed, onToggleCollapse }) {
   const { t } = useLanguage();
+  const [width, setWidth] = useState(() => {
+    try {
+      const saved = parseInt(localStorage.getItem('rwc_sidebar_width') || '', 10);
+      return Number.isFinite(saved) ? Math.min(360, Math.max(180, saved)) : 240;
+    } catch {
+      return 240;
+    }
+  });
+  const [resizing, setResizing] = useState(false);
+  const widthRef = useRef(width);
+  widthRef.current = width;
+
+  const startResize = (e) => {
+    if (collapsed) return;
+    e.preventDefault();
+    setResizing(true);
+    const startX = e.clientX;
+    const startW = widthRef.current;
+
+    const onMove = (ev) => {
+      const next = Math.min(360, Math.max(180, startW + (ev.clientX - startX)));
+      setWidth(next);
+    };
+    const onUp = () => {
+      setResizing(false);
+      window.removeEventListener('mousemove', onMove);
+      window.removeEventListener('mouseup', onUp);
+      try {
+        localStorage.setItem('rwc_sidebar_width', String(widthRef.current));
+      } catch {}
+    };
+    window.addEventListener('mousemove', onMove);
+    window.addEventListener('mouseup', onUp);
+  };
+
   return (
     <aside
-      className={`rwc-sidebar ${
-        collapsed ? 'w-[68px]' : 'w-60'
-      } bg-[#0E1118] border-r border-white/[0.06] flex flex-col justify-between transition-all duration-200 shrink-0`}
+      style={{ width: collapsed ? 68 : width }}
+      className={`rwc-sidebar relative bg-[#0E1118] border-r border-white/[0.06] flex flex-col justify-between shrink-0 ${
+        resizing ? 'select-none' : 'transition-[width] duration-150'
+      }`}
     >
       <div className="flex-1 overflow-y-auto p-3 space-y-4">
         <div className="flex items-center justify-between px-2 pb-2 border-b border-white/[0.05]">
@@ -125,6 +161,25 @@ export default function Sidebar({ activeTab, onSelectTab, collapsed, onToggleCol
           {!collapsed && <span className="truncate">{t('openOriginalWeb')}</span>}
         </button>
       </div>
+
+      {/* Right-Edge Drag Resize Handle */}
+      {!collapsed && (
+        <div
+          onMouseDown={startResize}
+          onDoubleClick={() => {
+            setWidth(240);
+            try {
+              localStorage.setItem('rwc_sidebar_width', '240');
+            } catch {}
+          }}
+          title="Seret untuk mengubah lebar Sidebar (klik 2x untuk reset)"
+          className={`absolute top-0 right-0 bottom-0 w-1.5 cursor-col-resize z-20 transition-colors ${
+            resizing ? 'bg-amber-400/70' : 'hover:bg-amber-400/40'
+          }`}
+        />
+      )}
     </aside>
   );
-}
+});
+
+export default Sidebar;

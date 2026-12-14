@@ -38,7 +38,7 @@ export default function SettingsPage({
   const [busy, setBusy] = useState(false);
   const [driveStatus, setDriveStatus] = useState(null);
   const [connectingDrive, setConnectingDrive] = useState(false);
-  const [appVersion, setAppVersion] = useState('1.3.0');
+  const [appVersion, setAppVersion] = useState('1.4.0');
   const [checkingUpdate, setCheckingUpdate] = useState(false);
   const [installingUpdate, setInstallingUpdate] = useState(false);
   const [updateProgress, setUpdateProgress] = useState(null);

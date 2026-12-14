@@ -35,6 +35,7 @@ const Titlebar = memo(function Titlebar({
   userEmail,
   isConnected,
   onQuickSearch,
+  onClearQuickSearch,
   updateInfo,
   onOpenUpdate,
   activeTab,
@@ -44,7 +45,7 @@ const Titlebar = memo(function Titlebar({
   const [isMaximized, setIsMaximized] = useState(false);
   const [quickId, setQuickId] = useState('');
   const [zoom, setZoom] = useState(1.0);
-  const [appVersion, setAppVersion] = useState('1.3.0');
+  const [appVersion, setAppVersion] = useState('1.4.0');
 
   useEffect(() => {
     window.rwcApi?.getAppVersion?.().then((v) => {
@@ -137,7 +138,7 @@ const Titlebar = memo(function Titlebar({
         )}
       </div>
 
-      {/* True Center: Quick Listing ID Jump */}
+      {/* True Center: Quick Listing ID Jump with Clear (X) & Auto-Refresh */}
       <form
         onSubmit={handleQuickSubmit}
         className="app-no-drag absolute left-1/2 -translate-x-1/2 flex items-center"
@@ -149,8 +150,21 @@ const Titlebar = memo(function Titlebar({
             value={quickId}
             onChange={(e) => setQuickId(e.target.value)}
             placeholder={t('quickSearchPlaceholder')}
-            className="w-64 lg:w-72 xl:w-80 h-8 pl-8 pr-3 text-xs bg-white/[0.05] hover:bg-white/[0.08] focus:bg-[#141824] border border-white/[0.09] focus:border-amber-400/55 rounded-xl text-zinc-100 placeholder-zinc-500 outline-none transition-all"
+            className="w-64 lg:w-72 xl:w-80 h-8 pl-8 pr-8 text-xs bg-white/[0.05] hover:bg-white/[0.08] focus:bg-[#141824] border border-white/[0.09] focus:border-amber-400/55 rounded-xl text-zinc-100 placeholder-zinc-500 outline-none transition-all"
           />
+          {quickId && (
+            <button
+              type="button"
+              onClick={() => {
+                setQuickId('');
+                onClearQuickSearch?.();
+              }}
+              className="absolute right-2 top-1/2 -translate-y-1/2 p-0.5 rounded-full text-zinc-400 hover:text-white hover:bg-white/15 transition-colors"
+              title="Hapus pencarian & refresh halaman"
+            >
+              <X className="w-3.5 h-3.5" />
+            </button>
+          )}
         </div>
       </form>
 
