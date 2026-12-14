@@ -1,19 +1,26 @@
 const { spawn, execFile } = require('child_process');
 const fs = require('fs');
 const path = require('path');
+const { shell } = require('electron');
 
 const DEFAULT_DRIVE_BACKUP_FOLDER_ID = '18jZVpKaviCFI7Ke2891bphBeNIrNPKPa';
 
 function findRcloneExe() {
   const candidates = [
-    'rclone',
+    path.join(process.resourcesPath || '', 'bin', 'rclone.exe'),
     path.join(process.env.LOCALAPPDATA || '', 'Microsoft', 'WinGet', 'Links', 'rclone.exe'),
     'C:\\Program Files\\rclone\\rclone.exe',
+    'C:\\ProgramData\\chocolatey\\bin\\rclone.exe',
+    path.join(process.env.USERPROFILE || '', 'scoop', 'shims', 'rclone.exe'),
   ];
   for (const c of candidates) {
-    if (c === 'rclone' || fs.existsSync(c)) return c;
+    if (c && fs.existsSync(c)) return c;
   }
   return 'rclone';
+}
+
+function getDefaultRcloneConfigDir() {
+  return path.join(process.env.APPDATA || path.join(process.env.USERPROFILE || '', 'AppData', 'Roaming'), 'rclone');
 }
 
 function runRclone(args, timeoutMs = 15000) {
@@ -29,6 +36,54 @@ function runRclone(args, timeoutMs = 15000) {
 }
 
 class DriveBackupService {
+  constructor() {
+    this.activeAuthChild = null;
+  }
+
+  async ensureRcloneInstalled() {
+    try {
+      await runRclone(['version'], 6000);
+      return { ok: true, exe: findRcloneExe() };
+    } catch {
+      // Auto-install rclone via winget on Windows PCs that don't have it yet
+      return new Promise((resolve) => {
+        const child = spawn(
+          'winget',
+          [
+            'install',
+            '--id',
+            'Rclone.Rclone',
+            '-e',
+            '--accept-source-agreements',
+            '--accept-package-agreements',
+            '--silent',
+          ],
+          { windowsHide: true, stdio: 'pipe' }
+        );
+        let errOut = '';
+        child.stderr.on('data', (c) => {
+          errOut += c.toString();
+        });
+        child.on('error', (err) => {
+          resolve({
+            ok: false,
+            error: `rclone belum terpasang dan winget gagal dijalankan (${err.message}). Jalankan "winget install Rclone.Rclone" di PowerShell.`,
+          });
+        });
+        child.on('exit', async (code) => {
+          if (code === 0) {
+            resolve({ ok: true, exe: findRcloneExe() });
+          } else {
+            resolve({
+              ok: false,
+              error: `Gagal memasang rclone otomatis (kode ${code}). ${errOut.trim().slice(0, 180)}`,
+            });
+          }
+        });
+      });
+    }
+  }
+
   async getStatus(remoteName = 'gdrive') {
     const cleanRemote = String(remoteName || 'gdrive').replace(/:$/, '');
     try {
@@ -79,31 +134,118 @@ class DriveBackupService {
 
   /**
    * Opens Google OAuth login in the user's browser via rclone so each user can connect their own Gmail account.
+   * Captures the local OAuth URL from rclone stderr and opens it explicitly via Electron shell.openExternal
+   * so it works reliably on every Windows PC without interactive stdin prompts.
    */
   async connectGmailAccount(remoteName = 'gdrive') {
     const cleanRemote = String(remoteName || 'gdrive').replace(/:$/, '');
-    const exe = findRcloneExe();
 
-    // Check if remote already exists
-    const st = await this.getStatus(cleanRemote);
-    const args = st.connected
-      ? ['config', 'reconnect', `${cleanRemote}:`]
-      : ['config', 'create', cleanRemote, 'drive', 'scope=drive'];
+    // Ensure rclone is installed (auto-installs via winget if missing)
+    const installed = await this.ensureRcloneInstalled();
+    if (!installed.ok) {
+      return { ok: false, error: installed.error };
+    }
+
+    // Kill any previous stuck auth attempt so port 53682 is free
+    if (this.activeAuthChild && !this.activeAuthChild.killed) {
+      try {
+        this.activeAuthChild.kill();
+      } catch {
+        // ignore
+      }
+      this.activeAuthChild = null;
+      await new Promise((r) => setTimeout(r, 300));
+    }
+
+    // Ensure config directory exists so rclone can write rclone.conf cleanly
+    try {
+      fs.mkdirSync(getDefaultRcloneConfigDir(), { recursive: true });
+    } catch {
+      // ignore
+    }
+
+    const exe = findRcloneExe();
+    // `config create` cleanly creates OR overwrites the remote with zero interactive prompts
+    const args = [
+      'config',
+      'create',
+      cleanRemote,
+      'drive',
+      'scope=drive',
+      'config_is_local=true',
+    ];
 
     return new Promise((resolve) => {
       const child = spawn(exe, args, {
-        windowsHide: false,
-        stdio: 'ignore',
+        windowsHide: true,
+        stdio: ['ignore', 'pipe', 'pipe'],
       });
+      this.activeAuthChild = child;
+
+      let outputBuf = '';
+      let openedBrowser = false;
+      let finished = false;
+
+      // 3 minute timeout so the promise never hangs forever if user closes browser
+      const timeoutId = setTimeout(() => {
+        if (!finished) {
+          finished = true;
+          try {
+            child.kill();
+          } catch {}
+          this.activeAuthChild = null;
+          resolve({
+            ok: false,
+            error: 'Waktu login Google Drive habis (3 menit). Silakan coba klik Hubungkan Akun Gmail lagi.',
+          });
+        }
+      }, 180000);
+
+      const handleChunk = (chunk) => {
+        const text = chunk.toString();
+        outputBuf += text;
+        if (!openedBrowser) {
+          const match = text.match(/https?:\/\/127\.0\.0\.1:\d+\/auth[^\s"'<>]*/i);
+          if (match && match[0]) {
+            openedBrowser = true;
+            try {
+              shell.openExternal(match[0]);
+            } catch {
+              // rclone may have already opened it
+            }
+          }
+        }
+      };
+
+      child.stdout.on('data', handleChunk);
+      child.stderr.on('data', handleChunk);
+
       child.on('error', (err) => {
-        resolve({ ok: false, error: err.message });
+        if (finished) return;
+        finished = true;
+        clearTimeout(timeoutId);
+        this.activeAuthChild = null;
+        resolve({ ok: false, error: `Gagal menjalankan rclone: ${err.message}` });
       });
+
       child.on('exit', async (code) => {
+        if (finished) return;
+        finished = true;
+        clearTimeout(timeoutId);
+        this.activeAuthChild = null;
         if (code === 0) {
           const updated = await this.getStatus(cleanRemote);
           resolve({ ok: true, status: updated });
         } else {
-          resolve({ ok: false, error: `Proses login Google Drive dibatalkan atau gagal (kode ${code}).` });
+          const errLines = outputBuf
+            .split(/\r?\n/)
+            .map((l) => l.trim())
+            .filter((l) => l && !/NOTICE: If your browser|NOTICE: Waiting for code|NOTICE: Make sure your Redirect/i.test(l));
+          const detail = errLines.slice(-2).join(' ') || `kode ${code}`;
+          resolve({
+            ok: false,
+            error: `Gagal menghubungkan Google Drive (${detail}).`,
+          });
         }
       });
     });

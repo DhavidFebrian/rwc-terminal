@@ -19,7 +19,7 @@ export default function Titlebar({ userEmail, isConnected, onQuickSearch, update
   const [isMaximized, setIsMaximized] = useState(false);
   const [quickId, setQuickId] = useState('');
   const [zoom, setZoom] = useState(1.0);
-  const [appVersion, setAppVersion] = useState('1.2.1');
+  const [appVersion, setAppVersion] = useState('1.2.2');
 
   useEffect(() => {
     window.rwcApi?.getAppVersion?.().then((v) => {
