@@ -20,6 +20,7 @@ import {
   FileText,
 } from 'lucide-react';
 import { findAgentContact, getAgentAvatarUrl } from '../utils/agents';
+import { portalCardCache } from '../utils/pageCache';
 
 export default function ListingPreviewBanner({ listingId, onResolved }) {
   const cleanId = String(listingId || '').replace(/\D/g, '');
@@ -37,9 +38,21 @@ export default function ListingPreviewBanner({ listingId, onResolved }) {
       return;
     }
 
+    // 0ms instant preview from shared portalCardCache if available
+    const cachedSummary = portalCardCache.get(cleanId);
+    if (cachedSummary) {
+      setData({
+        ok: true,
+        listing: cachedSummary,
+        detail: null,
+        images: cachedSummary.thumbnail ? [{ Image: cachedSummary.thumbnail }] : [],
+      });
+      setPhotoIdx(0);
+    }
+
     let cancelled = false;
     const timer = setTimeout(async () => {
-      setLoading(true);
+      if (!cachedSummary) setLoading(true);
       setError('');
       const res = await window.rwcApi.lookupListing(cleanId);
       if (cancelled) return;
@@ -48,12 +61,12 @@ export default function ListingPreviewBanner({ listingId, onResolved }) {
         setData(res);
         setPhotoIdx(0);
         onResolved?.(res);
-      } else {
+      } else if (!cachedSummary) {
         setData(null);
         setError(`Listing #${cleanId} tidak ditemukan di portal.`);
         onResolved?.(null);
       }
-    }, 220);
+    }, 120);
 
     return () => {
       cancelled = true;
@@ -94,28 +107,64 @@ export default function ListingPreviewBanner({ listingId, onResolved }) {
   if (!data) return null;
 
   const { listing, detail, images = [] } = data;
-  const photos = images.length > 0 ? images.map((i) => i.Image).filter(Boolean) : detail?.gallery || [];
+  const photos =
+    detail?.gallery?.length > 0
+      ? detail.gallery
+      : images.length > 0
+      ? images.map((i) => i.Image).filter(Boolean)
+      : listing?.thumbnail
+      ? [listing.thumbnail]
+      : [];
   const title = detail?.title || `${(listing?.propertyTypes || ['Properti']).join(' / ')} ${listing?.area || ''}`.trim();
   const priceSale = detail?.priceSale || listing?.priceSale;
   const priceRent = detail?.priceRent || listing?.priceRent;
   const isHot = Boolean(detail?.isHotListing || listing?.isHotListing);
 
-  const agentName = detail?.agents?.[0]?.name || listing?.agent || '';
-  const contact = findAgentContact(agentName);
-  const agentPhone = detail?.agents?.[0]?.phone || contact?.phone || '';
-  const agentAvatar = getAgentAvatarUrl(agentName);
-  const waPhone = agentPhone.replace(/[^\d]/g, '').replace(/^0/, '62');
+  // Build ALL Marketing Executives (supports 1, 2, 3+ co-listing MEs like #12000 Donny & Iskandar)
+  const agentsList = (() => {
+    const list = [];
+    const seen = new Set();
+    const pushAgent = (name, phone = '') => {
+      const cleanName = String(name || '').trim();
+      if (!cleanName) return;
+      const key = cleanName.toLowerCase();
+      if (seen.has(key)) return;
+      seen.add(key);
+      const contact = findAgentContact(cleanName);
+      const resolvedPhone = phone || contact?.phone || '';
+      list.push({
+        name: cleanName,
+        phone: resolvedPhone,
+        instagram: contact?.instagram || '',
+        avatar: getAgentAvatarUrl(cleanName),
+        waPhone: resolvedPhone.replace(/[^\d]/g, '').replace(/^0/, '62'),
+      });
+    };
+
+    if (Array.isArray(detail?.agents) && detail.agents.length > 0) {
+      detail.agents.forEach((a) => pushAgent(a.name, a.phone));
+    }
+    if (list.length === 0 && listing?.agent) {
+      String(listing.agent)
+        .split(/[,/&]+/)
+        .map((s) => s.trim())
+        .filter(Boolean)
+        .forEach((n) => pushAgent(n));
+    }
+    return list;
+  })();
 
   return (
     <div className="rounded-2xl bg-[#10131C] border border-amber-400/30 overflow-hidden shadow-xl space-y-0">
-      {/* LARGE Featured Photo Viewer (Original Uncropped Aspect Ratio) */}
+      {/* 3:4 Full Portrait Photo Viewer */}
       {photos.length > 0 && (
         <div className="relative bg-black border-b border-white/[0.08]">
-          <div className="relative h-72 w-full flex items-center justify-center overflow-hidden">
+          <div className="relative aspect-[3/4] w-full max-w-[360px] mx-auto flex items-center justify-center overflow-hidden bg-black">
             <img
               src={photos[photoIdx]}
               alt=""
-              className="w-full h-full object-contain"
+              decoding="async"
+              className="w-full h-full object-cover"
             />
             {photos.length > 1 && (
               <>
@@ -222,43 +271,63 @@ export default function ListingPreviewBanner({ listingId, onResolved }) {
           )}
         </div>
 
-        {/* Marketing Executive Contact Card */}
-        {agentName && (
-          <div className="p-3 rounded-xl bg-[#080A0F] border border-white/[0.08] flex items-center justify-between gap-3">
-            <div className="flex items-center gap-3 min-w-0">
-              <img
-                src={agentAvatar}
-                alt={agentName}
-                className="w-11 h-11 rounded-full object-cover border border-amber-400/40 bg-zinc-900 shrink-0"
-              />
-              <div className="min-w-0">
-                <div className="text-xs font-bold text-white capitalize truncate">{agentName}</div>
-                <div className="text-[11px] font-mono text-zinc-400 flex items-center gap-1">
-                  <Phone className="w-3 h-3 text-emerald-400" />
-                  <span>{agentPhone || '-'}</span>
-                </div>
-                {contact?.instagram && <div className="text-[10px] text-pink-300">@{contact.instagram}</div>}
-              </div>
-            </div>
-            <div className="flex items-center gap-1.5 shrink-0">
-              {waPhone && (
-                <button
-                  type="button"
-                  onClick={() => window.rwcApi?.openExternal(`https://api.whatsapp.com/send?phone=${waPhone}`)}
-                  className="p-2 rounded-lg bg-emerald-500/20 hover:bg-emerald-500/35 text-emerald-300"
-                  title="Chat WhatsApp Marketing"
-                >
-                  <Send className="w-3.5 h-3.5" />
-                </button>
-              )}
+        {/* All Marketing Executive Contact Cards (supports 1, 2, 3+ MEs) */}
+        {agentsList.length > 0 && (
+          <div className="space-y-2">
+            <div className="flex items-center justify-between px-0.5">
+              <span className="text-[10px] font-bold uppercase tracking-wider text-zinc-400">
+                Marketing Executive ({agentsList.length})
+              </span>
               <button
                 type="button"
                 onClick={() => window.rwcApi?.openExternal(`https://raywhitecipete.net/ListingView/Detail/${cleanId}`)}
-                className="p-2 rounded-lg bg-white/[0.06] hover:bg-white/[0.14] text-zinc-300"
+                className="inline-flex items-center gap-1 text-[10px] text-amber-400 hover:underline"
                 title="Buka di Portal"
               >
-                <ExternalLink className="w-3.5 h-3.5" />
+                <span>Buka Portal</span>
+                <ExternalLink className="w-3 h-3" />
               </button>
+            </div>
+            <div className="space-y-2">
+              {agentsList.map((ag, idx) => (
+                <div
+                  key={`${ag.name}-${idx}`}
+                  className="p-2.5 rounded-xl bg-[#080A0F] border border-white/[0.08] flex items-center justify-between gap-3"
+                >
+                  <div className="flex items-center gap-3 min-w-0">
+                    <img
+                      src={ag.avatar}
+                      alt={ag.name}
+                      className="w-10 h-10 rounded-full object-cover border border-amber-400/40 bg-zinc-900 shrink-0"
+                    />
+                    <div className="min-w-0">
+                      <div className="text-xs font-bold text-white capitalize truncate">
+                        {ag.name}
+                        {agentsList.length > 1 && (
+                          <span className="ml-1.5 text-[9px] font-semibold px-1.5 py-0.5 rounded bg-amber-400/15 text-amber-300">
+                            ME {idx + 1}
+                          </span>
+                        )}
+                      </div>
+                      <div className="text-[11px] font-mono text-zinc-400 flex items-center gap-1">
+                        <Phone className="w-3 h-3 text-emerald-400" />
+                        <span>{ag.phone || '-'}</span>
+                      </div>
+                      {ag.instagram && <div className="text-[10px] text-pink-300">@{ag.instagram}</div>}
+                    </div>
+                  </div>
+                  {ag.waPhone && (
+                    <button
+                      type="button"
+                      onClick={() => window.rwcApi?.openExternal(`https://api.whatsapp.com/send?phone=${ag.waPhone}`)}
+                      className="p-2 rounded-lg bg-emerald-500/20 hover:bg-emerald-500/35 text-emerald-300 shrink-0"
+                      title={`Chat WhatsApp ${ag.name}`}
+                    >
+                      <Send className="w-3.5 h-3.5" />
+                    </button>
+                  )}
+                </div>
+              ))}
             </div>
           </div>
         )}

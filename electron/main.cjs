@@ -681,17 +681,23 @@ ipcMain.handle('os:openExternal', async (_, url) => {
 });
 
 // --- SFRD Google Sheets Integration ---
-// Fast lookup: ONLY calls tiny JSON image API + public detail page (4-5x faster than scraping 500KB Home HTML!)
+// Ultra-fast lookup: fetches public detail page (~350ms, includes full gallery + all agents + specs);
+// only falls back to authenticated GetSelectedListingImage if gallery is empty!
 ipcMain.handle('rwc:lookupListing', async (_, idListing) => {
   try {
     const cleanId = String(idListing || '').replace(/\D/g, '');
     if (!cleanId) return { ok: false, error: 'ID Listing tidak valid.' };
-    const [imgRes, detailRes] = await Promise.all([
-      rwcService.getListingImages(cleanId, 'GetSelectedListingImage').catch(() => ({ ok: false, items: [] })),
-      rwcService.fetchListingDetailPage(cleanId).catch(() => ({ ok: false, detail: null })),
-    ]);
-    const images = imgRes.ok ? (imgRes.items || []) : [];
+    const detailRes = await rwcService.fetchListingDetailPage(cleanId).catch(() => ({ ok: false, detail: null }));
     const detail = detailRes.ok ? detailRes.detail : null;
+    let images = [];
+    if (detail?.gallery?.length > 0) {
+      images = detail.gallery.map((url, idx) => ({ Id: idx, Image: url }));
+    } else {
+      const imgRes = await rwcService
+        .getListingImages(cleanId, 'GetSelectedListingImage')
+        .catch(() => ({ ok: false, items: [] }));
+      images = imgRes.ok ? (imgRes.items || []) : [];
+    }
     const listing = detail
       ? {
           id: cleanId,
@@ -701,7 +707,7 @@ ipcMain.handle('rwc:lookupListing', async (_, idListing) => {
           kt: detail.kt || '',
           km: detail.km || '',
           ownership: detail.sertifikat || '',
-          agent: detail.agents?.[0]?.name || '',
+          agent: (detail.agents || []).map((a) => a.name).filter(Boolean).join(', '),
           priceSale: detail.priceSale || '',
           priceRent: detail.priceRent || '',
           isHotListing: Boolean(detail.isHotListing),
@@ -718,15 +724,22 @@ ipcMain.handle('rwc:getListingDetail', async (_, idListing) => {
   try {
     const cleanId = String(idListing || '').replace(/\D/g, '');
     if (!cleanId) return { ok: false, error: 'ID Listing tidak valid.' };
-    const [imgRes, detailRes] = await Promise.all([
-      rwcService.getListingImages(cleanId, 'GetSelectedListingImage'),
-      rwcService.fetchListingDetailPage(cleanId),
-    ]);
+    const detailRes = await rwcService.fetchListingDetailPage(cleanId).catch(() => ({ ok: false, detail: null }));
+    const detail = detailRes.ok ? detailRes.detail : null;
+    let images = [];
+    if (detail?.gallery?.length > 0) {
+      images = detail.gallery.map((url, idx) => ({ Id: idx, Image: url }));
+    } else {
+      const imgRes = await rwcService
+        .getListingImages(cleanId, 'GetSelectedListingImage')
+        .catch(() => ({ ok: false, items: [] }));
+      images = imgRes.ok ? (imgRes.items || []) : [];
+    }
     return {
       ok: true,
       id: cleanId,
-      images: imgRes.ok ? (imgRes.items || []) : [],
-      detail: detailRes.ok ? detailRes.detail : null,
+      images,
+      detail,
     };
   } catch (err) {
     return { ok: false, error: err.message };

@@ -13,14 +13,61 @@ import {
   ExternalLink,
   Trash2,
   Sparkles,
+  Calendar as CalendarIcon,
+  ChevronLeft,
+  ChevronRight,
 } from 'lucide-react';
 import { THEMES, DEFAULT_THEME_ID } from '../utils/themes';
 import { useLanguage } from '../utils/i18n';
+import { schedulesSheetCache } from '../utils/pageCache';
+
+const MONTH_SHEET_NAMES = [
+  'JANUARI', 'FEBRUARI', 'MARET', 'APRIL', 'MEI', 'JUNI',
+  'JULI', 'AGUSTUS', 'SEPTEMBER', 'OKTOBER', 'NOVEMBER', 'DESEMBER',
+];
+const MONTH_LABELS_ID = [
+  'Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni',
+  'Juli', 'Agustus', 'September', 'Oktober', 'November', 'Desember',
+];
+const MONTH_LABELS_EN = [
+  'January', 'February', 'March', 'April', 'May', 'June',
+  'July', 'August', 'September', 'October', 'November', 'December',
+];
+
+function parseScheduleDay(raw, targetYear, targetMonth) {
+  const s = String(raw || '').trim();
+  if (!s) return null;
+  let y, m, d;
+  const iso = s.match(/^(\d{4})-(\d{1,2})-(\d{1,2})/);
+  if (iso) {
+    y = Number(iso[1]);
+    m = Number(iso[2]) - 1;
+    d = Number(iso[3]);
+  } else {
+    const dmy = s.match(/^(\d{1,2})[\/\-](\d{1,2})[\/\-](\d{2,4})/);
+    if (dmy) {
+      d = Number(dmy[1]);
+      m = Number(dmy[2]) - 1;
+      y = Number(dmy[3]);
+      if (y < 100) y += 2000;
+    } else {
+      const dt = new Date(s.replace(/\s*\([^)]*\)\s*$/, ''));
+      if (!Number.isNaN(dt.getTime())) {
+        y = dt.getFullYear();
+        m = dt.getMonth();
+        d = dt.getDate();
+      }
+    }
+  }
+  if (y === targetYear && m === targetMonth && d >= 1 && d <= 31) return d;
+  return null;
+}
 
 function formatWibClock(date) {
   const hh = String(date.getHours()).padStart(2, '0');
   const mm = String(date.getMinutes()).padStart(2, '0');
-  return `${hh}:${mm}`;
+  const ss = String(date.getSeconds()).padStart(2, '0');
+  return `${hh}:${mm}:${ss}`;
 }
 
 function formatLocalizedDate(date, lang) {
@@ -34,12 +81,12 @@ function formatLocalizedDate(date, lang) {
   return `${days[date.getDay()]}, ${date.getDate()} ${months[date.getMonth()]} ${date.getFullYear()}`;
 }
 
-// Isolated clock widget so ticks never re-render the rest of RightRail
+// Isolated 1-second clock widget (only this tiny node re-renders every second)
 const LiveClockWidget = memo(function LiveClockWidget({ collapsed, lang }) {
   const [now, setNow] = useState(() => new Date());
 
   useEffect(() => {
-    const t = setInterval(() => setNow(new Date()), 15000);
+    const t = setInterval(() => setNow(new Date()), 1000);
     return () => clearInterval(t);
   }, []);
 
@@ -50,23 +97,202 @@ const LiveClockWidget = memo(function LiveClockWidget({ collapsed, lang }) {
         title={`${formatWibClock(now)} WIB • ${formatLocalizedDate(now, lang)}`}
       >
         <Clock className="w-3.5 h-3.5 text-amber-400 mb-0.5" />
-        <span className="text-[9px] font-mono font-bold text-zinc-200">{formatWibClock(now)}</span>
+        <span className="text-[9px] font-mono font-bold text-zinc-200">
+          {String(now.getHours()).padStart(2, '0')}:{String(now.getMinutes()).padStart(2, '0')}
+        </span>
       </div>
     );
   }
 
   return (
-    <div className="p-3 rounded-xl bg-white/[0.03] border border-white/[0.06] space-y-0.5">
+    <div className="p-3 rounded-xl bg-white/[0.03] border border-white/[0.06] space-y-0.5" style={{ contain: 'content' }}>
       <div className="flex items-center justify-between">
         <span className="text-[10px] font-bold uppercase tracking-wider text-zinc-500 flex items-center gap-1">
           <Clock className="w-3 h-3 text-amber-400" /> WIB
         </span>
         <span className="w-1.5 h-1.5 rounded-full bg-emerald-400" />
       </div>
-      <div className="text-lg font-mono font-extrabold text-white tracking-tight leading-tight">
+      <div className="text-lg font-mono font-extrabold text-white tracking-tight leading-tight tabular-nums">
         {formatWibClock(now)}
       </div>
       <div className="text-[11px] text-zinc-400">{formatLocalizedDate(now, lang)}</div>
+    </div>
+  );
+});
+
+// Compact SFRD Activity Calendar Widget (Blue dot = Active, Orange dot = Done)
+const ActivityCalendarWidget = memo(function ActivityCalendarWidget({ lang, onJumpToProduction }) {
+  const today = new Date();
+  const [viewYear, setViewYear] = useState(today.getFullYear());
+  const [viewMonth, setViewMonth] = useState(today.getMonth());
+  const [schedules, setSchedules] = useState(() => {
+    const initSheet = `${MONTH_SHEET_NAMES[today.getMonth()]} ${today.getFullYear()}`;
+    return schedulesSheetCache.get(initSheet) || [];
+  });
+  const [selectedDay, setSelectedDay] = useState(today.getDate());
+
+  const sheetName = `${MONTH_SHEET_NAMES[viewMonth]} ${viewYear}`;
+
+  useEffect(() => {
+    let active = true;
+    const cached = schedulesSheetCache.get(sheetName);
+    if (cached) setSchedules(cached);
+    window.rwcApi?.getSchedules?.({ sheetName, force: false }).then((res) => {
+      if (!active || !res?.ok) return;
+      const list = res.schedules || [];
+      schedulesSheetCache.set(sheetName, list);
+      setSchedules(list);
+    });
+    return () => {
+      active = false;
+    };
+  }, [sheetName]);
+
+  const byDay = React.useMemo(() => {
+    const map = {};
+    for (const s of schedules) {
+      const d = parseScheduleDay(s.tanggal, viewYear, viewMonth);
+      if (!d) continue;
+      if (!map[d]) map[d] = { active: 0, done: 0, items: [] };
+      const isDone = String(s.type || '').toLowerCase().includes('done');
+      if (isDone) map[d].done++;
+      else map[d].active++;
+      map[d].items.push({ ...s, isDone });
+    }
+    return map;
+  }, [schedules, viewYear, viewMonth]);
+
+  const firstDayOfWeek = new Date(viewYear, viewMonth, 1).getDay(); // 0=Sun..6=Sat
+  const daysInMonth = new Date(viewYear, viewMonth + 1, 0).getDate();
+  const isThisMonth = viewYear === today.getFullYear() && viewMonth === today.getMonth();
+
+  const cells = [];
+  for (let i = 0; i < firstDayOfWeek; i++) cells.push(null);
+  for (let d = 1; d <= daysInMonth; d++) cells.push(d);
+
+  const shiftMonth = (delta) => {
+    let m = viewMonth + delta;
+    let y = viewYear;
+    if (m < 0) { m = 11; y--; }
+    if (m > 11) { m = 0; y++; }
+    setViewMonth(m);
+    setViewYear(y);
+    setSelectedDay(null);
+  };
+
+  const selectedItems = selectedDay && byDay[selectedDay] ? byDay[selectedDay].items : [];
+  const dayHeaders = lang === 'en' ? ['S', 'M', 'T', 'W', 'T', 'F', 'S'] : ['M', 'S', 'S', 'R', 'K', 'J', 'S'];
+
+  return (
+    <div className="p-2.5 rounded-xl bg-white/[0.03] border border-white/[0.06] space-y-2">
+      <div className="flex items-center justify-between">
+        <span className="text-[10px] font-bold uppercase tracking-wider text-zinc-400 flex items-center gap-1">
+          <CalendarIcon className="w-3 h-3 text-amber-400" />
+          <span>{lang === 'en' ? 'Activity Calendar' : 'Kalender Kegiatan'}</span>
+        </span>
+        <div className="flex items-center gap-0.5">
+          <button
+            type="button"
+            onClick={() => shiftMonth(-1)}
+            className="p-0.5 rounded hover:bg-white/10 text-zinc-400 hover:text-white"
+          >
+            <ChevronLeft className="w-3.5 h-3.5" />
+          </button>
+          <button
+            type="button"
+            onClick={() => shiftMonth(1)}
+            className="p-0.5 rounded hover:bg-white/10 text-zinc-400 hover:text-white"
+          >
+            <ChevronRight className="w-3.5 h-3.5" />
+          </button>
+        </div>
+      </div>
+
+      <div className="text-[11px] font-bold text-white text-center">
+        {(lang === 'en' ? MONTH_LABELS_EN : MONTH_LABELS_ID)[viewMonth]} {viewYear}
+      </div>
+
+      <div className="grid grid-cols-7 gap-0.5 text-center">
+        {dayHeaders.map((dh, idx) => (
+          <div key={idx} className="text-[9px] font-bold text-zinc-500 py-0.5">
+            {dh}
+          </div>
+        ))}
+        {cells.map((day, idx) => {
+          if (!day) return <div key={`empty-${idx}`} className="h-6" />;
+          const info = byDay[day];
+          const isToday = isThisMonth && day === today.getDate();
+          const isSelected = selectedDay === day;
+          return (
+            <button
+              key={day}
+              type="button"
+              onClick={() => setSelectedDay(day === selectedDay ? null : day)}
+              className={`h-6 rounded-md flex flex-col items-center justify-center relative transition-colors ${
+                isSelected
+                  ? 'bg-amber-400 text-zinc-950 font-extrabold'
+                  : isToday
+                  ? 'bg-white/15 text-white font-bold ring-1 ring-amber-400/60'
+                  : info
+                  ? 'text-zinc-100 hover:bg-white/10 font-semibold'
+                  : 'text-zinc-500 hover:bg-white/5'
+              }`}
+              title={
+                info
+                  ? `${day} ${MONTH_LABELS_ID[viewMonth]}: ${info.active} aktif, ${info.done} selesai`
+                  : undefined
+              }
+            >
+              <span className="text-[10px] leading-none">{day}</span>
+              {info && (
+                <span className="flex items-center gap-0.5 mt-0.5">
+                  {info.active > 0 && <span className="w-1.5 h-1.5 rounded-full bg-sky-400" />}
+                  {info.done > 0 && <span className="w-1.5 h-1.5 rounded-full bg-orange-400" />}
+                </span>
+              )}
+            </button>
+          );
+        })}
+      </div>
+
+      {/* Legend */}
+      <div className="flex items-center justify-center gap-3 pt-0.5 border-t border-white/[0.05] text-[9.5px] text-zinc-400">
+        <span className="inline-flex items-center gap-1">
+          <span className="w-1.5 h-1.5 rounded-full bg-sky-400" />
+          <span>{lang === 'en' ? 'Active' : 'Aktif'}</span>
+        </span>
+        <span className="inline-flex items-center gap-1">
+          <span className="w-1.5 h-1.5 rounded-full bg-orange-400" />
+          <span>{lang === 'en' ? 'Done' : 'Selesai'}</span>
+        </span>
+      </div>
+
+      {/* Selected Day Schedule Peek */}
+      {selectedItems.length > 0 && (
+        <div className="pt-1.5 border-t border-white/[0.06] space-y-1 max-h-28 overflow-y-auto">
+          {selectedItems.map((it, i) => (
+            <button
+              key={i}
+              type="button"
+              onClick={onJumpToProduction}
+              className="w-full text-left px-2 py-1 rounded-lg bg-white/[0.04] hover:bg-white/[0.09] flex items-center gap-1.5 transition-colors"
+            >
+              <span
+                className={`w-1.5 h-1.5 rounded-full shrink-0 ${it.isDone ? 'bg-orange-400' : 'bg-sky-400'}`}
+              />
+              <div className="min-w-0 flex-1">
+                <div className="text-[10px] font-semibold text-zinc-100 truncate">
+                  {it.jam ? `${it.jam} • ` : ''}
+                  {it.lokasi || `#${it.idListing}`}
+                </div>
+                <div className="text-[9px] text-zinc-400 truncate">
+                  {it.type} {it.namaMe ? `• ${it.namaMe}` : ''}
+                </div>
+              </div>
+            </button>
+          ))}
+        </div>
+      )}
     </div>
   );
 });
@@ -132,6 +358,14 @@ const RightRail = memo(function RightRail({
 
         {/* Live Clock Widget */}
         <LiveClockWidget collapsed={collapsed} lang={lang} />
+
+        {/* SFRD Activity Calendar (Blue = Active, Orange = Done) */}
+        {!collapsed && (
+          <ActivityCalendarWidget
+            lang={lang}
+            onJumpToProduction={() => onSelectTab?.('production')}
+          />
+        )}
 
         {/* Quick 5-Theme Switcher */}
         <div className="space-y-1.5">

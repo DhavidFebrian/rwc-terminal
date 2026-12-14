@@ -38,6 +38,7 @@ export default function App() {
   const [loggingIn, setLoggingIn] = useState(false);
 
   const [activeTab, setActiveTab] = useState('dashboard');
+  const [mountedTabs, setMountedTabs] = useState(() => new Set(['dashboard']));
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
   const [rightRailCollapsed, setRightRailCollapsed] = useState(false);
   const [recentListings, setRecentListings] = useState(() => {
@@ -189,10 +190,16 @@ export default function App() {
     setActiveTab('ig-mockup');
   };
 
-  const handleSelectTab = (tab) => {
+  const handleSelectTab = useCallback((tab) => {
     setDetailListing(null);
     setActiveTab(tab);
-  };
+    setMountedTabs((prev) => {
+      if (prev.has(tab)) return prev;
+      const next = new Set(prev);
+      next.add(tab);
+      return next;
+    });
+  }, []);
 
   const handleOpenListingDetail = useCallback((summary) => {
     if (!summary?.id) return;
@@ -250,6 +257,8 @@ export default function App() {
         onQuickSearch={handleQuickSearch}
         updateInfo={updateInfo}
         onOpenUpdate={() => handleSelectTab('settings')}
+        activeTab={activeTab}
+        onSelectTab={handleSelectTab}
       />
 
       {booting ? (
@@ -339,7 +348,7 @@ export default function App() {
             onToggleCollapse={() => setSidebarCollapsed((c) => !c)}
           />
           <main className="rwc-main flex-1 overflow-hidden bg-[#080A0F] relative">
-            {/* Keep Dashboard mounted when viewing detail so Back is 0ms instant & preserves scroll */}
+            {/* Keep heavy data pages mounted once visited so tab switching & Back from Posts are 0ms instant */}
             <div className={activeTab === 'dashboard' && !detailListing ? 'h-full' : 'hidden'}>
               <DashboardPage
                 quickSearchId={quickSearchId}
@@ -350,6 +359,42 @@ export default function App() {
                 onOpenListingDetail={handleOpenListingDetail}
               />
             </div>
+
+            {mountedTabs.has('production') && (
+              <div className={activeTab === 'production' && !detailListing ? 'h-full' : 'hidden'}>
+                <ProductionPage
+                  addToast={addToast}
+                  settings={settings}
+                  onJumpToUpload={handleJumpToUpload}
+                  onJumpToMockup={handleJumpToMockup}
+                  onOpenListingDetail={handleOpenListingDetail}
+                />
+              </div>
+            )}
+
+            {mountedTabs.has('task-edit') && (
+              <div className={activeTab === 'task-edit' && !detailListing ? 'h-full' : 'hidden'}>
+                <TaskEditPage
+                  addToast={addToast}
+                  settings={settings}
+                  onJumpToUpload={handleJumpToUpload}
+                  onJumpToMockup={handleJumpToMockup}
+                  onOpenListingDetail={handleOpenListingDetail}
+                />
+              </div>
+            )}
+
+            {mountedTabs.has('weekly-meeting') && (
+              <div className={activeTab === 'weekly-meeting' && !detailListing ? 'h-full' : 'hidden'}>
+                <WeeklyMeetingPage
+                  addToast={addToast}
+                  settings={settings}
+                  onJumpToUpload={handleJumpToUpload}
+                  onJumpToMockup={handleJumpToMockup}
+                  onOpenListingDetail={handleOpenListingDetail}
+                />
+              </div>
+            )}
 
             {detailListing ? (
               <ListingDetailView
@@ -377,33 +422,6 @@ export default function App() {
                     settings={settings}
                     onUpdateSettings={handleSaveSettings}
                     addToast={addToast}
-                  />
-                )}
-                {activeTab === 'production' && (
-                  <ProductionPage
-                    addToast={addToast}
-                    settings={settings}
-                    onJumpToUpload={handleJumpToUpload}
-                    onJumpToMockup={handleJumpToMockup}
-                    onOpenListingDetail={handleOpenListingDetail}
-                  />
-                )}
-                {activeTab === 'task-edit' && (
-                  <TaskEditPage
-                    addToast={addToast}
-                    settings={settings}
-                    onJumpToUpload={handleJumpToUpload}
-                    onJumpToMockup={handleJumpToMockup}
-                    onOpenListingDetail={handleOpenListingDetail}
-                  />
-                )}
-                {activeTab === 'weekly-meeting' && (
-                  <WeeklyMeetingPage
-                    addToast={addToast}
-                    settings={settings}
-                    onJumpToUpload={handleJumpToUpload}
-                    onJumpToMockup={handleJumpToMockup}
-                    onOpenListingDetail={handleOpenListingDetail}
                   />
                 )}
                 {activeTab === 'absensi' && <AbsensiPage addToast={addToast} />}

@@ -1,4 +1,6 @@
 const dns = require('dns');
+const fs = require('fs');
+const path = require('path');
 if (typeof dns.setDefaultResultOrder === 'function') {
   dns.setDefaultResultOrder('ipv4first');
 }
@@ -6,17 +8,77 @@ if (typeof dns.setDefaultResultOrder === 'function') {
 const DEFAULT_APPS_SCRIPT_URL =
   'https://script.google.com/macros/s/AKfycbxigpXtPgjTlAKhTDLeTm_UlVrVtXs3864ybMElNbNA2Yz8sMBXhjPAtZ_NxVQn8qQQ/exec';
 
+function getDiskCachePath() {
+  try {
+    const { app } = require('electron');
+    if (app && typeof app.getPath === 'function') {
+      return path.join(app.getPath('userData'), 'sheets-cache.json');
+    }
+  } catch {
+    // standalone node test
+  }
+  return null;
+}
+
 class SheetsService {
   constructor() {
     this.appsScriptUrl = DEFAULT_APPS_SCRIPT_URL;
     this.cache = new Map();
     this.inFlight = new Map();
+    this._saveTimer = null;
+    this.loadDiskCache();
   }
 
-  getCached(key, ttlMs = 180000) {
+  loadDiskCache() {
+    try {
+      const p = getDiskCachePath();
+      if (!p || !fs.existsSync(p)) return;
+      const parsed = JSON.parse(fs.readFileSync(p, 'utf8'));
+      if (parsed && typeof parsed === 'object') {
+        const now = Date.now();
+        Object.entries(parsed).forEach(([k, entry]) => {
+          // Keep disk cache entries up to 24 hours for instant cold startup
+          if (entry && entry.value && now - (entry.at || 0) < 24 * 60 * 60 * 1000) {
+            this.cache.set(k, entry);
+          }
+        });
+      }
+    } catch {
+      // ignore corrupted cache
+    }
+  }
+
+  scheduleDiskSave() {
+    if (this._saveTimer) return;
+    this._saveTimer = setTimeout(() => {
+      this._saveTimer = null;
+      try {
+        const p = getDiskCachePath();
+        if (!p) return;
+        const obj = {};
+        this.cache.forEach((v, k) => {
+          obj[k] = v;
+        });
+        fs.mkdirSync(path.dirname(p), { recursive: true });
+        fs.writeFileSync(p, JSON.stringify(obj), 'utf8');
+      } catch {
+        // ignore
+      }
+    }, 800);
+  }
+
+  getCached(key, ttlMs = 300000) {
     const entry = this.cache.get(key);
     if (entry && Date.now() - entry.at < ttlMs) return entry.value;
     return null;
+  }
+
+  setCached(key, value) {
+    this.cache.set(key, { at: Date.now(), value });
+    if (this.cache.size > 40) {
+      this.cache.delete(this.cache.keys().next().value);
+    }
+    this.scheduleDiskSave();
   }
 
   async dedupe(key, fn) {
@@ -43,17 +105,11 @@ class SheetsService {
     this.getSchedules(sheetName, false).catch(() => {});
   }
 
-  setCached(key, value) {
-    this.cache.set(key, { at: Date.now(), value });
-    if (this.cache.size > 40) {
-      this.cache.delete(this.cache.keys().next().value);
-    }
-  }
-
   invalidatePrefix(prefix) {
     for (const k of this.cache.keys()) {
       if (k.startsWith(prefix)) this.cache.delete(k);
     }
+    this.scheduleDiskSave();
   }
 
   setUrl(url) {
