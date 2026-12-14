@@ -82,7 +82,7 @@ export default function RightRail({
         collapsed ? 'w-[56px]' : 'w-60'
       } bg-[#0E1118] border-l border-white/[0.06] flex flex-col justify-between transition-all duration-200 shrink-0`}
     >
-      <div className="flex-1 overflow-y-auto smooth-scroll p-2.5 space-y-3.5">
+      <div className="flex-1 overflow-y-auto smooth-scroll p-2.5 flex flex-col gap-3.5">
         {/* Header + Collapse Button */}
         <div className="flex items-center justify-between px-1.5 pb-2 border-b border-white/[0.05]">
           <button
@@ -267,19 +267,18 @@ export default function RightRail({
           </div>
         )}
 
-        {/* Quick Scratchpad Note */}
+        {/* Quick Scratchpad Note (stretches to bottom) */}
         {!collapsed && (
-          <div className="space-y-1.5">
-            <div className="px-1.5 text-[10px] font-bold uppercase tracking-wider text-zinc-500 flex items-center gap-1">
+          <div className="flex-1 flex flex-col gap-1.5 min-h-[200px]">
+            <div className="px-1.5 text-[10px] font-bold uppercase tracking-wider text-zinc-500 flex items-center gap-1 shrink-0">
               <StickyNote className="w-3 h-3 text-amber-400" />
               <span>{t('quickNotes')}</span>
             </div>
             <textarea
               value={note}
               onChange={(e) => handleNoteChange(e.target.value)}
-              rows={4}
               placeholder={t('quickNotesPlaceholder')}
-              className="w-full p-2.5 rounded-xl bg-[#0B0D12] border border-white/[0.08] text-[11px] text-zinc-200 placeholder-zinc-500 outline-none resize-none leading-relaxed"
+              className="flex-1 w-full min-h-[180px] p-2.5 rounded-xl bg-[#0B0D12] border border-white/[0.08] text-[11px] text-zinc-200 placeholder-zinc-500 outline-none resize-none leading-relaxed"
             />
           </div>
         )}

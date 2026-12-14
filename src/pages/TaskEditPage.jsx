@@ -18,6 +18,60 @@ import {
 import { getMonthOptions, getCurrentSheetName, formatIndoDate } from '../utils/months';
 import { useAutoRefresh } from '../utils/useAutoRefresh';
 
+const HARI_ID = ['Minggu', 'Senin', 'Selasa', 'Rabu', 'Kamis', 'Jumat', 'Sabtu'];
+const BULAN_ID = [
+  'Januari',
+  'Februari',
+  'Maret',
+  'April',
+  'Mei',
+  'Juni',
+  'Juli',
+  'Agustus',
+  'September',
+  'Oktober',
+  'November',
+  'Desember',
+];
+
+function parseJadwalPosting(raw) {
+  const str = String(raw || '').trim();
+  if (!str) return { sortKey: '9999-99-99', label: 'Belum Dijadwalkan', hasDate: false };
+
+  let dt = null;
+  // ISO YYYY-MM-DD
+  const isoMatch = str.match(/^(\d{4})-(\d{2})-(\d{2})/);
+  if (isoMatch) {
+    dt = new Date(Number(isoMatch[1]), Number(isoMatch[2]) - 1, Number(isoMatch[3]));
+  } else {
+    // DD/MM/YYYY or DD-MM-YYYY
+    const dmyMatch = str.match(/^(\d{1,2})[\/\-](\d{1,2})[\/\-](\d{2,4})/);
+    if (dmyMatch) {
+      let y = Number(dmyMatch[3]);
+      if (y < 100) y += 2000;
+      dt = new Date(y, Number(dmyMatch[2]) - 1, Number(dmyMatch[1]));
+    } else {
+      // JS Date string e.g. "Thu Dec 17 2026 00:00:00 GMT+0700 (Waktu Indonesia Barat)"
+      const cleaned = str.replace(/\s*\([^)]*\)\s*$/, '');
+      const parsed = new Date(cleaned);
+      if (!Number.isNaN(parsed.getTime())) {
+        dt = parsed;
+      }
+    }
+  }
+
+  if (!dt || Number.isNaN(dt.getTime())) {
+    return { sortKey: `9998-${str}`, label: str, hasDate: false };
+  }
+
+  const y = dt.getFullYear();
+  const m = dt.getMonth();
+  const d = dt.getDate();
+  const sortKey = `${y}-${String(m + 1).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
+  const label = `${HARI_ID[dt.getDay()]}, ${d} ${BULAN_ID[m]} ${y}`;
+  return { sortKey, label, hasDate: true };
+}
+
 function getCurrentWeekBoundsIso() {
   const now = new Date();
   const day = now.getDay(); // 0=Sun..6=Sat
@@ -119,8 +173,9 @@ const TaskEditIgCard = memo(function TaskEditIgCard({
               IG EDIT
             </span>
             {item.jadwalPosting && (
-              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-black/70 text-amber-300 text-[10px] font-semibold border border-white/15">
-                <Calendar className="w-2.5 h-2.5" /> {item.jadwalPosting}
+              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-black/75 text-amber-300 text-[10px] font-semibold border border-white/15">
+                <Calendar className="w-2.5 h-2.5 shrink-0" />
+                <span>{parseJadwalPosting(item.jadwalPosting).label}</span>
               </span>
             )}
           </div>
@@ -195,9 +250,8 @@ const TaskEditIgCard = memo(function TaskEditIgCard({
 export default function TaskEditPage({ addToast, settings, onJumpToUpload, onJumpToMockup, onOpenListingDetail }) {
   const monthOptions = getMonthOptions(new Date().getFullYear());
   const [sheetName, setSheetName] = useState(getCurrentSheetName());
-  const [tab, setTab] = useState('ig'); // 'ig' | 'pasca'
+  const [tab, setTab] = useState('ig'); // 'ig' | 'done' | 'pasca'
   const [scope, setScope] = useState('month'); // 'week' | 'month'
-  const [igStatus, setIgStatus] = useState('pending'); // 'pending' | 'done' | 'all'
   const [pascaFilter, setPascaFilter] = useState('Semua');
   const [query, setQuery] = useState('');
 
@@ -231,25 +285,44 @@ export default function TaskEditPage({ addToast, settings, onJumpToUpload, onJum
 
   const weekBounds = useMemo(() => getCurrentWeekBoundsIso(), []);
 
-  // Tab 1: Edit Foto IG from Weekly Meeting (exact SFRD EditFotoMeetingScreen logic)
-  const igTasks = useMemo(() => {
+  // Base IG items from Weekly Meeting (filtered by scope & search)
+  const baseIgItems = useMemo(() => {
     return meetingListings.filter((item) => {
       if (String(item.keterangan || '').trim().toLowerCase() !== 'ig') return false;
       if (scope === 'week') {
         const d = String(item.date || '').slice(0, 10);
         if (!d || d < weekBounds.start || d > weekBounds.end) return false;
       }
-      if (igStatus === 'pending' && item.meHighlighted) return false;
-      if (igStatus === 'done' && !item.meHighlighted) return false;
       if (query.trim()) {
         const q = query.toLowerCase();
-        return `${item.idListing} ${item.namaMe} ${item.catatan} ${item.jadwalPosting}`.toLowerCase().includes(q);
+        const fmtDate = parseJadwalPosting(item.jadwalPosting).label;
+        return `${item.idListing} ${item.namaMe} ${item.catatan} ${fmtDate}`.toLowerCase().includes(q);
       }
       return true;
     });
-  }, [meetingListings, scope, igStatus, query, weekBounds]);
+  }, [meetingListings, scope, query, weekBounds]);
 
-  // Tab 2: Pasca Shoot Tasks from Schedules (exact SFRD TaskDashboardScreen logic: type starts with "done" && status !== "done")
+  // Tab 1: Edit Foto IG (Belum Edit — kolom Nama ME putih teks hitam)
+  const igPendingTasks = useMemo(() => baseIgItems.filter((item) => !item.meHighlighted), [baseIgItems]);
+
+  // Tab 2: Done Edit (Sudah Edit — kolom Nama ME biru #2563EB teks putih)
+  const igDoneTasks = useMemo(() => baseIgItems.filter((item) => Boolean(item.meHighlighted)), [baseIgItems]);
+
+  // Group & sort IG tasks by jadwalPosting ascending (terdahulu di paling atas: Senin -> Selasa -> ...)
+  const activeIgList = tab === 'done' ? igDoneTasks : igPendingTasks;
+  const groupedIgTasks = useMemo(() => {
+    const map = new Map();
+    activeIgList.forEach((item) => {
+      const parsed = parseJadwalPosting(item.jadwalPosting);
+      if (!map.has(parsed.sortKey)) {
+        map.set(parsed.sortKey, { sortKey: parsed.sortKey, label: parsed.label, hasDate: parsed.hasDate, items: [] });
+      }
+      map.get(parsed.sortKey).items.push(item);
+    });
+    return Array.from(map.values()).sort((a, b) => a.sortKey.localeCompare(b.sortKey));
+  }, [activeIgList]);
+
+  // Tab 3: Pasca Shoot Tasks from Schedules (exact SFRD TaskDashboardScreen logic: type starts with "done" && status !== "done")
   const pascaTasks = useMemo(() => {
     return schedules.filter((s) => {
       const typeLow = String(s.type || '').toLowerCase().trim();
@@ -268,7 +341,7 @@ export default function TaskEditPage({ addToast, settings, onJumpToUpload, onJum
 
   // Batch fetch portal thumbnails for visible tasks (ref-guarded to prevent lag)
   useEffect(() => {
-    const sourceList = tab === 'ig' ? igTasks : pascaTasks;
+    const sourceList = tab === 'pasca' ? pascaTasks : activeIgList;
     const missingIds = Array.from(
       new Set(
         sourceList
@@ -291,7 +364,7 @@ export default function TaskEditPage({ addToast, settings, onJumpToUpload, onJum
           return next;
         });
       });
-  }, [tab, igTasks, pascaTasks]);
+  }, [tab, activeIgList, pascaTasks]);
 
   const handleToggleIgEdited = useCallback(
     async (item) => {
@@ -405,7 +478,7 @@ export default function TaskEditPage({ addToast, settings, onJumpToUpload, onJum
 
       {/* Sub-tabs & Filters */}
       <div className="px-6 py-3 bg-[#0D1018]/50 border-b border-white/[0.05] flex flex-wrap items-center justify-between gap-3 shrink-0">
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
           <button
             onClick={() => setTab('ig')}
             className={`px-3.5 py-1.5 rounded-xl text-xs font-semibold border transition-colors ${
@@ -414,7 +487,17 @@ export default function TaskEditPage({ addToast, settings, onJumpToUpload, onJum
                 : 'bg-white/[0.03] text-zinc-400 hover:text-white border-white/[0.06]'
             }`}
           >
-            Edit Foto IG ({igTasks.length})
+            Edit Foto IG ({igPendingTasks.length})
+          </button>
+          <button
+            onClick={() => setTab('done')}
+            className={`px-3.5 py-1.5 rounded-xl text-xs font-semibold border transition-colors ${
+              tab === 'done'
+                ? 'bg-[#2563EB]/25 text-blue-300 border-blue-400/45'
+                : 'bg-white/[0.03] text-zinc-400 hover:text-white border-white/[0.06]'
+            }`}
+          >
+            Done Edit ({igDoneTasks.length})
           </button>
           <button
             onClick={() => setTab('pasca')}
@@ -429,42 +512,23 @@ export default function TaskEditPage({ addToast, settings, onJumpToUpload, onJum
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
-          {tab === 'ig' ? (
-            <>
-              <div className="flex items-center p-0.5 rounded-lg bg-white/[0.04] border border-white/[0.07] text-[11px]">
-                {[
-                  { id: 'month', label: 'Bulan Ini' },
-                  { id: 'week', label: 'Minggu Ini' },
-                ].map((s) => (
-                  <button
-                    key={s.id}
-                    onClick={() => setScope(s.id)}
-                    className={`px-2.5 py-1 rounded-md font-medium ${
-                      scope === s.id ? 'bg-amber-400 text-zinc-950 font-bold' : 'text-zinc-400 hover:text-white'
-                    }`}
-                  >
-                    {s.label}
-                  </button>
-                ))}
-              </div>
-              <div className="flex items-center p-0.5 rounded-lg bg-white/[0.04] border border-white/[0.07] text-[11px]">
-                {[
-                  { id: 'pending', label: 'Belum Edit' },
-                  { id: 'done', label: 'Selesai' },
-                  { id: 'all', label: 'Semua' },
-                ].map((st) => (
-                  <button
-                    key={st.id}
-                    onClick={() => setIgStatus(st.id)}
-                    className={`px-2.5 py-1 rounded-md font-medium ${
-                      igStatus === st.id ? 'bg-amber-400 text-zinc-950 font-bold' : 'text-zinc-400 hover:text-white'
-                    }`}
-                  >
-                    {st.label}
-                  </button>
-                ))}
-              </div>
-            </>
+          {tab === 'ig' || tab === 'done' ? (
+            <div className="flex items-center p-0.5 rounded-lg bg-white/[0.04] border border-white/[0.07] text-[11px]">
+              {[
+                { id: 'month', label: 'Bulan Ini' },
+                { id: 'week', label: 'Minggu Ini' },
+              ].map((s) => (
+                <button
+                  key={s.id}
+                  onClick={() => setScope(s.id)}
+                  className={`px-2.5 py-1 rounded-md font-medium ${
+                    scope === s.id ? 'bg-amber-400 text-zinc-950 font-bold' : 'text-zinc-400 hover:text-white'
+                  }`}
+                >
+                  {s.label}
+                </button>
+              ))}
+            </div>
           ) : (
             <div className="flex items-center gap-1">
               {['Semua', 'Up Foto', 'Edit Video', 'Garis Tanah'].map((f) => (
@@ -503,29 +567,57 @@ export default function TaskEditPage({ addToast, settings, onJumpToUpload, onJum
             <Loader2 className="w-7 h-7 animate-spin text-amber-400" />
             <span className="text-xs">Memuat Task Edit ({sheetName})...</span>
           </div>
-        ) : tab === 'ig' ? (
-          igTasks.length === 0 ? (
+        ) : tab === 'ig' || tab === 'done' ? (
+          groupedIgTasks.length === 0 ? (
             <div className="py-20 text-center rounded-2xl bg-[#10131C] border border-white/[0.06] text-xs text-zinc-500">
-              Tidak ada task Edit Foto IG untuk filter ini.
+              {tab === 'done'
+                ? 'Belum ada listing IG yang ditandai Done Edit pada periode ini.'
+                : 'Semua task Edit Foto IG pada periode ini sudah selesai! 🎉'}
             </div>
           ) : (
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4">
-              {igTasks.map((item, idx) => {
-                const cleanId = String(item.idListing || '').replace(/\D/g, '');
-                return (
-                  <TaskEditIgCard
-                    key={`${item.row || item.no}-${item.colIndex}-${idx}`}
-                    item={item}
-                    portal={cleanId ? portalMap[cleanId] : null}
-                    busy={busyKey === `ig-${item.row || item.no}-${item.colIndex}`}
-                    onOpenDetail={onOpenListingDetail}
-                    onToggleEdited={handleToggleIgEdited}
-                    onDownload={handleDownload}
-                    onUpload={onJumpToUpload}
-                    onMockup={onJumpToMockup}
-                  />
-                );
-              })}
+            <div className="space-y-6">
+              {groupedIgTasks.map((group) => (
+                <section key={group.sortKey} className="space-y-3">
+                  {/* Date Section Divider Header (Earliest at top) */}
+                  <div className="flex items-center gap-3">
+                    <div
+                      className={`inline-flex items-center gap-2 px-3 py-1.5 rounded-xl border text-xs font-bold shrink-0 ${
+                        group.hasDate
+                          ? tab === 'done'
+                            ? 'bg-[#2563EB]/20 border-blue-400/40 text-blue-200'
+                            : 'bg-amber-400/15 border-amber-400/35 text-amber-300'
+                          : 'bg-white/[0.05] border-white/10 text-zinc-300'
+                      }`}
+                    >
+                      <Calendar className="w-3.5 h-3.5 shrink-0" />
+                      <span>{group.label}</span>
+                      <span className="px-1.5 py-0.5 rounded-md bg-black/30 text-[10px] font-mono">
+                        {group.items.length} postingan
+                      </span>
+                    </div>
+                    <div className="h-px flex-1 bg-white/[0.1]" />
+                  </div>
+
+                  <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4">
+                    {group.items.map((item, idx) => {
+                      const cleanId = String(item.idListing || '').replace(/\D/g, '');
+                      return (
+                        <TaskEditIgCard
+                          key={`${item.row || item.no}-${item.colIndex}-${idx}`}
+                          item={item}
+                          portal={cleanId ? portalMap[cleanId] : null}
+                          busy={busyKey === `ig-${item.row || item.no}-${item.colIndex}`}
+                          onOpenDetail={onOpenListingDetail}
+                          onToggleEdited={handleToggleIgEdited}
+                          onDownload={handleDownload}
+                          onUpload={onJumpToUpload}
+                          onMockup={onJumpToMockup}
+                        />
+                      );
+                    })}
+                  </div>
+                </section>
+              ))}
             </div>
           )
         ) : pascaTasks.length === 0 ? (
