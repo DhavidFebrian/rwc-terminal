@@ -545,24 +545,19 @@ html[data-theme="neo-brutal"] ::-webkit-scrollbar-thumb {
 
 
 /* ============================================================================
-   THEME 5: AURORA LIQUID GLASS (iOS 26 / Apple Liquid Glass Refractive UI)
+   THEME 5: LIQUID GLASS (macOS Studio Style — "Orange clouds, blue sky")
    ============================================================================ */
 html[data-theme="aurora-glass"] body {
-  background-color: #060A18 !important;
-  color: #F8FAFC !important;
+  background-color: #145AA8 !important;
+  background-image: url('../assets/liquid-glass-sky.jpg') !important;
+  background-size: cover !important;
+  background-position: center center !important;
+  background-repeat: no-repeat !important;
+  color: #FFFFFF !important;
   font-family: -apple-system, BlinkMacSystemFont, 'SF Pro Display', 'Inter', 'Segoe UI', sans-serif;
 }
 
-/* Deep Luminous Refractive Aurora Backdrop (gives real color behind liquid glass) */
-html[data-theme="aurora-glass"] .rwc-app-shell {
-  background:
-    radial-gradient(52% 48% at 10% 8%, rgba(56, 189, 248, 0.34) 0%, transparent 62%),
-    radial-gradient(48% 52% at 88% 12%, rgba(139, 92, 246, 0.36) 0%, transparent 60%),
-    radial-gradient(46% 48% at 82% 88%, rgba(16, 185, 129, 0.24) 0%, transparent 60%),
-    radial-gradient(52% 45% at 18% 92%, rgba(236, 72, 153, 0.22) 0%, transparent 64%),
-    linear-gradient(150deg, #070B1A 0%, #0A1328 50%, #0E0B24 100%) !important;
-}
-
+/* Make inner canvas wrappers transparent so the full-bleed sky wallpaper shines through everywhere */
 html[data-theme="aurora-glass"] .rwc-main,
 html[data-theme="aurora-glass"] .bg-\[\#080A0F\],
 html[data-theme="aurora-glass"] .bg-\[\#0B0D12\],
@@ -570,35 +565,55 @@ html[data-theme="aurora-glass"] .bg-\[\#090B10\] {
   background: transparent !important;
 }
 
-/* Floating Liquid Glass Titlebar with Specular Top/Bottom Rim (GPU-optimized) */
+/* Full-Bleed Photographic Skyscape Wallpaper on App Shell (higher specificity than .bg-[#0B0D12]) */
+html[data-theme="aurora-glass"] div.rwc-app-shell {
+  background-color: #145AA8 !important;
+  background-image: url('../assets/liquid-glass-sky.jpg') !important;
+  background-size: cover !important;
+  background-position: center center !important;
+  background-repeat: no-repeat !important;
+}
+
+/* Detail / Posts Overlay keeps the same full-bleed skyscape behind smoked glass */
+html[data-theme="aurora-glass"] div.rwc-detail-overlay {
+  background-color: #145AA8 !important;
+  background-image:
+    linear-gradient(180deg, rgba(10, 26, 56, 0.22) 0%, rgba(10, 22, 44, 0.28) 100%),
+    url('../assets/liquid-glass-sky.jpg') !important;
+  background-size: cover !important;
+  background-position: center center !important;
+  background-repeat: no-repeat !important;
+}
+
+/* Floating Airy Liquid Glass Titlebar (matches Studio macOS top pills) */
 html[data-theme="aurora-glass"] .rwc-titlebar {
-  background: linear-gradient(180deg, rgba(255, 255, 255, 0.14) 0%, rgba(255, 255, 255, 0.05) 100%) !important;
-  backdrop-filter: blur(16px) saturate(165%);
+  background: linear-gradient(180deg, rgba(18, 42, 78, 0.28) 0%, rgba(14, 30, 60, 0.22) 100%) !important;
+  backdrop-filter: blur(22px) saturate(155%);
   transform: translateZ(0);
   contain: layout style;
   margin: 10px 12px 0 12px;
   border-radius: 9999px !important;
-  border: 1px solid rgba(255, 255, 255, 0.24) !important;
+  border: 1px solid rgba(255, 255, 255, 0.34) !important;
   box-shadow:
-    inset 0 1px 1px rgba(255, 255, 255, 0.48),
-    inset 0 -1px 1px rgba(255, 255, 255, 0.08),
-    0 10px 26px rgba(3, 7, 20, 0.38);
+    inset 0 1px 0.5px rgba(255, 255, 255, 0.48),
+    inset 0 -1px 0 rgba(255, 255, 255, 0.12),
+    0 8px 24px rgba(8, 20, 44, 0.22);
 }
 
-/* Detached Floating Liquid Glass Left Sidebar & Right Utility Rail (GPU-optimized) */
+/* Detached Floating Liquid Glass Left Sidebar & Right Studio Dock */
 html[data-theme="aurora-glass"] .rwc-sidebar,
 html[data-theme="aurora-glass"] .rwc-right-rail {
-  background: linear-gradient(160deg, rgba(255, 255, 255, 0.13) 0%, rgba(255, 255, 255, 0.045) 52%, rgba(255, 255, 255, 0.08) 100%) !important;
-  backdrop-filter: blur(16px) saturate(165%);
+  background: linear-gradient(165deg, rgba(16, 40, 76, 0.26) 0%, rgba(20, 34, 62, 0.22) 55%, rgba(36, 32, 48, 0.26) 100%) !important;
+  backdrop-filter: blur(22px) saturate(160%);
   transform: translateZ(0);
   contain: layout style;
-  border-radius: 26px !important;
-  border: 1px solid rgba(255, 255, 255, 0.22) !important;
+  border-radius: 22px !important;
+  border: 1px solid rgba(255, 255, 255, 0.32) !important;
   box-shadow:
-    inset 0 1.5px 1px rgba(255, 255, 255, 0.42),
-    inset 1px 0 0 rgba(255, 255, 255, 0.18),
-    inset 0 -1px 1px rgba(255, 255, 255, 0.08),
-    0 14px 36px rgba(2, 6, 20, 0.4);
+    inset 0 1px 0.5px rgba(255, 255, 255, 0.48),
+    inset 1px 0 0 rgba(255, 255, 255, 0.2),
+    inset 0 -1px 0 rgba(255, 255, 255, 0.12),
+    0 14px 36px rgba(8, 18, 40, 0.24);
 }
 
 html[data-theme="aurora-glass"] .rwc-sidebar {
@@ -609,124 +624,172 @@ html[data-theme="aurora-glass"] .rwc-right-rail {
   margin: 12px 12px 12px 0;
 }
 
-/* iOS Liquid Glass Squircle & Capsule Geometry */
-html[data-theme="aurora-glass"] .rounded-3xl {
-  border-radius: 28px !important;
+/* Sub-headers & Page Toolbars -> Airy Frosted Glass Strips */
+html[data-theme="aurora-glass"] .bg-\[\#0D1018\],
+html[data-theme="aurora-glass"] .bg-\[\#0E1118\],
+html[data-theme="aurora-glass"] .bg-\[\#0E1119\],
+html[data-theme="aurora-glass"] .bg-\[\#0D1018\]\/50,
+html[data-theme="aurora-glass"] .bg-\[\#0E1118\]\/40,
+html[data-theme="aurora-glass"] .bg-\[\#0E1118\]\/70,
+html[data-theme="aurora-glass"] .bg-\[\#0B0D12\]\/60 {
+  background: rgba(14, 34, 66, 0.22) !important;
+  backdrop-filter: blur(16px) saturate(145%);
+  border-color: rgba(255, 255, 255, 0.24) !important;
 }
-html[data-theme="aurora-glass"] .rounded-2xl {
+
+/* Squircle & Pill Geometry matching Studio macOS */
+html[data-theme="aurora-glass"] .rounded-3xl {
   border-radius: 24px !important;
 }
+html[data-theme="aurora-glass"] .rounded-2xl {
+  border-radius: 20px !important;
+}
 html[data-theme="aurora-glass"] .rounded-xl {
-  border-radius: 18px !important;
+  border-radius: 14px !important;
 }
 html[data-theme="aurora-glass"] .rwc-nav-item {
   border-radius: 9999px !important;
-  padding-left: 14px !important;
-  padding-right: 14px !important;
+  padding-left: 13px !important;
+  padding-right: 13px !important;
 }
 
-/* Liquid Glass Panels & Cards (Specular Rim + Gloss Sheen, GPU-optimized for 120fps) */
+/* Airy Smoked Liquid Glass Cards & Panels (Sky & Orange Clouds bleed softly through!) */
 html[data-theme="aurora-glass"] .bg-\[\#10131C\],
 html[data-theme="aurora-glass"] .bg-\[\#12151E\],
 html[data-theme="aurora-glass"] .bg-\[\#131722\],
 html[data-theme="aurora-glass"] .bg-\[\#141824\],
 html[data-theme="aurora-glass"] .bg-\[\#161B28\],
+html[data-theme="aurora-glass"] .bg-\[\#161A26\],
 html[data-theme="aurora-glass"] .surface-card {
-  background: linear-gradient(150deg, rgba(255, 255, 255, 0.14) 0%, rgba(255, 255, 255, 0.045) 48%, rgba(255, 255, 255, 0.085) 100%) !important;
-  border-color: rgba(255, 255, 255, 0.22) !important;
+  background: linear-gradient(155deg, rgba(16, 36, 68, 0.34) 0%, rgba(20, 30, 54, 0.26) 100%) !important;
+  border-color: rgba(255, 255, 255, 0.3) !important;
   box-shadow:
-    inset 0 1px 1px rgba(255, 255, 255, 0.38),
-    inset 0 -1px 1px rgba(255, 255, 255, 0.07),
-    0 12px 34px rgba(3, 8, 24, 0.4) !important;
+    inset 0 1px 0.5px rgba(255, 255, 255, 0.4),
+    inset 0 -1px 0 rgba(255, 255, 255, 0.1),
+    0 10px 26px rgba(8, 18, 40, 0.22) !important;
 }
 
 html[data-theme="aurora-glass"] .surface-card:hover {
-  border-color: rgba(186, 230, 253, 0.6) !important;
+  border-color: rgba(255, 255, 255, 0.62) !important;
   box-shadow:
-    inset 0 1.5px 1.5px rgba(255, 255, 255, 0.55),
-    0 16px 40px rgba(56, 189, 248, 0.24) !important;
+    inset 0 1px 1px rgba(255, 255, 255, 0.58),
+    0 14px 34px rgba(10, 28, 64, 0.28) !important;
 }
 
-/* Translucent Glass Controls */
+/* Frosted Glass Controls & Chips */
 html[data-theme="aurora-glass"] .bg-white\/\[0\.03\],
 html[data-theme="aurora-glass"] .bg-white\/\[0\.04\],
 html[data-theme="aurora-glass"] .bg-white\/\[0\.05\],
 html[data-theme="aurora-glass"] .bg-white\/\[0\.06\] {
-  background-color: rgba(255, 255, 255, 0.09) !important;
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.22);
+  background-color: rgba(255, 255, 255, 0.12) !important;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.24);
 }
 
-/* Luminous Liquid-Glass Ice-Cyan / Iridescent Accents */
+html[data-theme="aurora-glass"] .border-white\/\[0\.05\],
+html[data-theme="aurora-glass"] .border-white\/\[0\.06\],
+html[data-theme="aurora-glass"] .border-white\/\[0\.07\],
+html[data-theme="aurora-glass"] .border-white\/\[0\.08\],
+html[data-theme="aurora-glass"] .border-white\/10 {
+  border-color: rgba(255, 255, 255, 0.22) !important;
+}
+
+/* High-Contrast Pure White Typography over Sky & Clouds */
+html[data-theme="aurora-glass"] .text-zinc-300 {
+  color: rgba(255, 255, 255, 0.9) !important;
+}
+html[data-theme="aurora-glass"] .text-zinc-400 {
+  color: rgba(255, 255, 255, 0.78) !important;
+}
+html[data-theme="aurora-glass"] .text-zinc-500 {
+  color: rgba(255, 255, 255, 0.64) !important;
+}
+
+/* Studio macOS Electric Blue Primary Accents */
 html[data-theme="aurora-glass"] .bg-amber-400 {
-  background: linear-gradient(135deg, rgba(186, 230, 253, 0.96) 0%, rgba(125, 211, 252, 0.92) 48%, rgba(196, 181, 253, 0.94) 100%) !important;
-  color: #061325 !important;
-  border: 1px solid rgba(255, 255, 255, 0.65) !important;
+  background: linear-gradient(135deg, #2F80ED 0%, #38BDF8 100%) !important;
+  color: #FFFFFF !important;
+  border: 1px solid rgba(255, 255, 255, 0.45) !important;
   box-shadow:
-    inset 0 1.5px 1px rgba(255, 255, 255, 0.85),
-    0 8px 24px rgba(56, 189, 248, 0.36) !important;
+    inset 0 1px 1px rgba(255, 255, 255, 0.55),
+    0 6px 18px rgba(47, 128, 237, 0.4) !important;
 }
 html[data-theme="aurora-glass"] .bg-amber-400:hover,
 html[data-theme="aurora-glass"] .hover\:bg-amber-300:hover {
-  filter: brightness(1.06);
+  filter: brightness(1.08);
 }
 
 html[data-theme="aurora-glass"] .text-amber-400,
 html[data-theme="aurora-glass"] .text-amber-300 {
-  color: #7DD3FC !important;
+  color: #BAE6FD !important;
 }
 html[data-theme="aurora-glass"] .bg-amber-400\/10,
 html[data-theme="aurora-glass"] .bg-amber-400\/12,
 html[data-theme="aurora-glass"] .bg-amber-400\/15 {
-  background: linear-gradient(135deg, rgba(125, 211, 252, 0.22), rgba(196, 181, 253, 0.18)) !important;
+  background: rgba(255, 255, 255, 0.18) !important;
 }
 html[data-theme="aurora-glass"] .border-amber-400\/20,
 html[data-theme="aurora-glass"] .border-amber-400\/25,
 html[data-theme="aurora-glass"] .border-amber-400\/30,
 html[data-theme="aurora-glass"] .border-amber-400\/50 {
-  border-color: rgba(186, 230, 253, 0.45) !important;
+  border-color: rgba(255, 255, 255, 0.42) !important;
 }
 
+/* Brand Badge: Crisp Translucent Glass Icon */
 html[data-theme="aurora-glass"] .rwc-brand-badge {
-  background: linear-gradient(135deg, #E0F2FE 0%, #38BDF8 50%, #A78BFA 100%) !important;
-  border-radius: 9999px !important;
-  box-shadow: inset 0 1px 1px rgba(255, 255, 255, 0.9), 0 4px 14px rgba(56, 189, 248, 0.45);
+  background: linear-gradient(135deg, rgba(255, 255, 255, 0.92) 0%, rgba(186, 230, 253, 0.85) 100%) !important;
+  border-radius: 10px !important;
+  box-shadow: inset 0 1px 1px #FFFFFF, 0 4px 12px rgba(8, 20, 44, 0.3);
 }
 
-/* iOS Liquid Glass Active Capsule Pill */
+/* Active Sidebar Pill: Bright Frosted White-Glass Capsule (exact Studio Home pill) */
 html[data-theme="aurora-glass"] .rwc-nav-active {
-  background: linear-gradient(135deg, rgba(255, 255, 255, 0.24) 0%, rgba(125, 211, 252, 0.18) 55%, rgba(196, 181, 253, 0.2) 100%) !important;
-  border: 1px solid rgba(255, 255, 255, 0.42) !important;
+  background: rgba(255, 255, 255, 0.24) !important;
+  border: 1px solid rgba(255, 255, 255, 0.48) !important;
+  color: #FFFFFF !important;
   box-shadow:
-    inset 0 1.5px 1px rgba(255, 255, 255, 0.62),
-    inset 0 -1px 1px rgba(255, 255, 255, 0.12),
-    0 8px 22px rgba(14, 165, 233, 0.22) !important;
+    inset 0 1px 1px rgba(255, 255, 255, 0.6),
+    0 6px 18px rgba(8, 22, 48, 0.22) !important;
 }
 html[data-theme="aurora-glass"] .rwc-nav-active .rwc-nav-indicator {
   display: none;
 }
 
+/* Frosted Inputs */
 html[data-theme="aurora-glass"] input,
 html[data-theme="aurora-glass"] textarea,
 html[data-theme="aurora-glass"] select {
-  background-color: rgba(255, 255, 255, 0.08) !important;
-  border-color: rgba(255, 255, 255, 0.22) !important;
-  color: #F8FAFC !important;
-  box-shadow: inset 0 1px 1px rgba(255, 255, 255, 0.18);
+  background-color: rgba(12, 26, 52, 0.38) !important;
+  border-color: rgba(255, 255, 255, 0.28) !important;
+  color: #FFFFFF !important;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.2);
+}
+
+html[data-theme="aurora-glass"] input::placeholder,
+html[data-theme="aurora-glass"] textarea::placeholder {
+  color: rgba(255, 255, 255, 0.62) !important;
 }
 
 html[data-theme="aurora-glass"] input:focus,
 html[data-theme="aurora-glass"] textarea:focus,
 html[data-theme="aurora-glass"] select:focus {
-  background-color: rgba(255, 255, 255, 0.13) !important;
-  border-color: rgba(186, 230, 253, 0.78) !important;
+  background-color: rgba(12, 26, 52, 0.52) !important;
+  border-color: rgba(255, 255, 255, 0.72) !important;
   box-shadow:
-    inset 0 1px 1px rgba(255, 255, 255, 0.35),
-    0 0 0 3px rgba(56, 189, 248, 0.22) !important;
+    inset 0 1px 0 rgba(255, 255, 255, 0.35),
+    0 0 0 3px rgba(56, 189, 248, 0.28) !important;
+}
+
+/* Protect 3:4 Listing Card Badges inside Photo Overlay */
+html[data-theme="aurora-glass"] .aspect-\[3\/4\] .bg-amber-400 {
+  background: #F5C518 !important;
+  color: #09090B !important;
+  border: none !important;
+  box-shadow: none !important;
 }
 
 html[data-theme="aurora-glass"] ::-webkit-scrollbar-thumb {
-  background: rgba(255, 255, 255, 0.28);
+  background: rgba(255, 255, 255, 0.34);
 }
 html[data-theme="aurora-glass"] ::-webkit-scrollbar-thumb:hover {
-  background: rgba(186, 230, 253, 0.72);
+  background: rgba(255, 255, 255, 0.68);
 }

@@ -198,7 +198,7 @@ export default function ListingDetailView({
   return (
     <div className="h-full flex flex-col bg-[#080A0F] overflow-hidden">
       {/* Top Bar */}
-      <div className="px-6 py-3.5 bg-[#0E1119] border-b border-white/[0.07] flex flex-wrap items-center justify-between gap-3 shrink-0">
+      <div className="rwc-motion-header px-6 py-3.5 bg-[#0E1119] border-b border-white/[0.07] flex flex-wrap items-center justify-between gap-3 shrink-0">
         <div className="flex items-center gap-3 min-w-0">
           <button
             onClick={onBack}
@@ -311,7 +311,7 @@ export default function ListingDetailView({
         ) : activeTab === 'posts' ? (
           <div className="max-w-[1440px] mx-auto grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
             {/* LEFT: Enlarged SFRD-Style Instagram Posts Feed Card */}
-            <div className="lg:col-span-6 flex flex-col items-center space-y-3">
+            <div className="rwc-motion-cover-left lg:col-span-6 flex flex-col items-center space-y-3">
               <div className="w-full max-w-[560px] flex items-center justify-between">
                 <span className="text-[11px] font-semibold uppercase tracking-wider text-zinc-500">
                   Preview Foto IG • Format Asli {loading && '(memuat galeri...)'}
@@ -340,8 +340,8 @@ export default function ListingDetailView({
                   </span>
                 </div>
 
-                {/* Enlarged Carousel Image — Natural Original Aspect Ratio */}
-                <div className="relative w-full min-h-[380px] bg-black overflow-hidden group flex items-center justify-center">
+                {/* Locked 3:4 IG Photo Frame (Landscape shows black top/bottom bars, never collapses frame) */}
+                <div className="relative w-full aspect-[3/4] bg-black overflow-hidden group flex items-center justify-center">
                   {images.length > 0 ? (
                     <>
                       <img
@@ -349,7 +349,7 @@ export default function ListingDetailView({
                         alt=""
                         decoding="async"
                         onClick={() => setLightboxIdx(slideIdx)}
-                        className="w-full h-auto max-h-[72vh] object-contain cursor-zoom-in block"
+                        className="w-full h-full object-contain cursor-zoom-in block"
                       />
                       <button
                         onClick={() => setLightboxIdx(slideIdx)}
@@ -430,7 +430,7 @@ export default function ListingDetailView({
             </div>
 
             {/* RIGHT: Full Property Details, Specs, Description & Caption Studio */}
-            <div className="lg:col-span-6 space-y-5">
+            <div className="rwc-motion-panel-up lg:col-span-6 space-y-5" style={{ animationDelay: '70ms' }}>
               {/* Price & Spec Bento Card */}
               <div className="p-5 rounded-2xl bg-[#10131C] border border-white/[0.07] space-y-4">
                 <div className="flex flex-wrap items-start justify-between gap-3">

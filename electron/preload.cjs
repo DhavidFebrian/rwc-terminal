@@ -16,6 +16,7 @@ contextBridge.exposeInMainWorld('rwcApi', {
   windowIsMaximized: () => ipcRenderer.invoke('window:isMaximized'),
   getZoom: () => ipcRenderer.invoke('window:getZoom'),
   setZoom: (factor) => ipcRenderer.invoke('window:setZoom', factor),
+  openDetachedWindow: (route) => ipcRenderer.invoke('window:openDetached', route),
 
   // Settings
   getSettings: () => ipcRenderer.invoke('settings:get'),

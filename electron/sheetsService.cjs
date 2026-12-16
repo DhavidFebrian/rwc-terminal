@@ -213,13 +213,15 @@ class SheetsService {
   }
 
   // --- Weekly Meeting ---
-  async getWeeklyMeeting(sheetName, force = false) {
+  async getWeeklyMeeting(sheetName, force = false, fast = false) {
     const key = `meeting:${sheetName}`;
+    const prevCached = this.cache.get(key)?.value;
     if (!force) {
       const hit = this.getCached(key);
       if (hit) return hit;
     }
-    return this.dedupe(key, async () => {
+    const dedupeKey = fast ? `${key}:fast` : key;
+    return this.dedupe(dedupeKey, async () => {
       const data = await this.getJson({
         action: 'get_all_weekly_meeting_listings',
         sheetName,
@@ -230,29 +232,39 @@ class SheetsService {
       const rawListings = Array.isArray(data.listings) ? data.listings : [];
       const resolvedSheet = data.sheetName || sheetName;
 
-      // Enrich with accurate `meHighlighted` (blue #2563eb bg + white text) via per-date endpoint
-      const uniqueDates = Array.from(
-        new Set(rawListings.map((l) => String(l.date || '').slice(0, 10)).filter(Boolean))
-      );
+      // Build existing highlight map from previous cache for instant fast-mode sync
       const highlightMap = new Map();
-      if (uniqueDates.length > 0) {
-        const dateResults = await Promise.all(
-          uniqueDates.map((d) =>
-            this.getJson({
-              action: 'get_weekly_meeting_listings',
-              sheetName: resolvedSheet,
-              date: d,
-            }).catch(() => null)
-          )
-        );
-        dateResults.forEach((dr) => {
-          if (dr && Array.isArray(dr.listings)) {
-            dr.listings.forEach((item) => {
-              const k = `${String(item.date || '').slice(0, 10)}::${item.no || item.row}::${item.idListing}`;
-              highlightMap.set(k, Boolean(item.meHighlighted));
-            });
-          }
+      if (prevCached && Array.isArray(prevCached.listings)) {
+        prevCached.listings.forEach((item) => {
+          const k = `${String(item.date || '').slice(0, 10)}::${item.no || item.row}::${item.idListing}`;
+          highlightMap.set(k, Boolean(item.meHighlighted));
         });
+      }
+
+      // Full mode: enrich with live `meHighlighted` (blue #2563eb bg + white text) via per-date endpoint
+      if (!fast) {
+        const uniqueDates = Array.from(
+          new Set(rawListings.map((l) => String(l.date || '').slice(0, 10)).filter(Boolean))
+        );
+        if (uniqueDates.length > 0) {
+          const dateResults = await Promise.all(
+            uniqueDates.map((d) =>
+              this.getJson({
+                action: 'get_weekly_meeting_listings',
+                sheetName: resolvedSheet,
+                date: d,
+              }).catch(() => null)
+            )
+          );
+          dateResults.forEach((dr) => {
+            if (dr && Array.isArray(dr.listings)) {
+              dr.listings.forEach((item) => {
+                const k = `${String(item.date || '').slice(0, 10)}::${item.no || item.row}::${item.idListing}`;
+                highlightMap.set(k, Boolean(item.meHighlighted));
+              });
+            }
+          });
+        }
       }
 
       const listings = rawListings.map((item) => {

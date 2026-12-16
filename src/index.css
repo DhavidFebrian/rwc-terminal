@@ -68,3 +68,49 @@
 ::-webkit-scrollbar-thumb:hover {
   background: rgba(245, 197, 24, 0.55);
 }
+
+/* Super-smooth 120fps GPU-only motion transitions for Posts / Listing Detail */
+@keyframes rwcHeaderDrop {
+  0% {
+    opacity: 0;
+    transform: translate3d(0, -6px, 0);
+  }
+  100% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+@keyframes rwcCoverGlideLeft {
+  0% {
+    opacity: 0;
+    transform: translate3d(32px, 0, 0);
+  }
+  100% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+@keyframes rwcPanelGlideUp {
+  0% {
+    opacity: 0;
+    transform: translate3d(0, 12px, 0);
+  }
+  100% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+.rwc-motion-header {
+  animation: rwcHeaderDrop 180ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.rwc-motion-cover-left {
+  animation: rwcCoverGlideLeft 240ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.rwc-motion-panel-up {
+  animation: rwcPanelGlideUp 240ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}

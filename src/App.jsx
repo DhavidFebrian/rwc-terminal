@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useCallback } from 'react';
-import { Terminal, Loader2, LogIn, Lock, Mail } from 'lucide-react';
+import { Terminal, Loader2, LogIn, Lock, Mail, Minus, Square, X, UserCheck, ZoomIn, ZoomOut, ArrowUpCircle, Download, Sparkles } from 'lucide-react';
 import { applyThemeToDocument, DEFAULT_THEME_ID } from './utils/themes';
 import { LanguageProvider, DEFAULT_LANGUAGE } from './utils/i18n';
 import Titlebar from './components/Titlebar';
@@ -21,6 +21,8 @@ import IgMockupPage from './pages/IgMockupPage';
 import SettingsPage from './pages/SettingsPage';
 
 export default function App() {
+  const isDetachedAbsensi =
+    typeof window !== 'undefined' && window.location.hash === '#/detached/absensi';
   const [settings, setSettings] = useState(null);
   const [language, setLanguage] = useState(() => {
     try {
@@ -40,6 +42,7 @@ export default function App() {
   const [activeTab, setActiveTab] = useState('dashboard');
   const [mountedTabs, setMountedTabs] = useState(() => new Set(['dashboard']));
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
+  const sidebarBeforeDetailRef = React.useRef(null);
   const [rightRailCollapsed, setRightRailCollapsed] = useState(false);
   const [recentListings, setRecentListings] = useState(() => {
     try {
@@ -57,6 +60,9 @@ export default function App() {
   const [globalEditImagesId, setGlobalEditImagesId] = useState(null);
   const [globalDesignId, setGlobalDesignId] = useState(null);
   const [updateInfo, setUpdateInfo] = useState(null);
+  const [showUpdatePopup, setShowUpdatePopup] = useState(false);
+  const [installingUpdate, setInstallingUpdate] = useState(false);
+  const [updateProgress, setUpdateProgress] = useState(null);
   const [toasts, setToasts] = useState([]);
 
   const addToast = useCallback((toast) => {
@@ -111,7 +117,7 @@ export default function App() {
       setLoginEmail(s.email || 'sosmedrwc@gmail.com');
       setLoginPassword(s.password || 'sosial123$');
 
-      if (s.autoLogin && s.email && s.password) {
+      if (!isDetachedAbsensi && s.autoLogin && s.email && s.password) {
         const res = await window.rwcApi.login(s.email, s.password);
         if (!active) return;
         if (res.ok) {
@@ -122,23 +128,54 @@ export default function App() {
       }
       setBooting(false);
 
-      // Silent background check for GitHub Releases update
+      // Silent background check for GitHub Releases update (shows Popup Modal if a newer version exists)
       window.rwcApi?.checkUpdate?.().then((u) => {
         if (!active || !u?.ok) return;
         setUpdateInfo(u);
         if (u.hasUpdate) {
-          addToast({
-            type: 'info',
-            title: `Update v${u.latestVersion} Tersedia!`,
-            message: 'Buka Pengaturan → Pembaruan Aplikasi untuk download & install otomatis.',
-          });
+          setShowUpdatePopup(true);
         }
       });
     })();
+
+    const unsubProgress = window.rwcApi?.onUpdateProgress?.(setUpdateProgress);
+    // Periodic background check every 10 minutes so running apps also receive the update popup
+    const updateTimer = setInterval(() => {
+      if (isDetachedAbsensi) return;
+      window.rwcApi?.checkUpdate?.().then((u) => {
+        if (!active || !u?.ok) return;
+        setUpdateInfo((prev) => {
+          if (u.hasUpdate && prev?.latestVersion !== u.latestVersion) {
+            setShowUpdatePopup(true);
+          }
+          return u;
+        });
+      });
+    }, 10 * 60 * 1000);
+
     return () => {
       active = false;
+      unsubProgress && unsubProgress();
+      clearInterval(updateTimer);
     };
   }, []);
+
+  const handleInstallUpdateNow = useCallback(async () => {
+    if (!updateInfo?.downloadUrl) {
+      if (updateInfo?.htmlUrl) window.rwcApi?.openExternal(updateInfo.htmlUrl);
+      return;
+    }
+    setInstallingUpdate(true);
+    setUpdateProgress({ percent: 0 });
+    const res = await window.rwcApi?.downloadAndInstallUpdate?.({
+      downloadUrl: updateInfo.downloadUrl,
+      assetName: updateInfo.assetName,
+    });
+    if (!res?.ok) {
+      setInstallingUpdate(false);
+      addToast({ type: 'error', title: 'Gagal Install Update', message: res?.error || 'Download gagal.' });
+    }
+  }, [updateInfo, addToast]);
 
   const handleSaveSettings = async (partial) => {
     if (partial?.theme) {
@@ -211,6 +248,13 @@ export default function App() {
 
   const handleOpenListingDetail = useCallback((summary) => {
     if (!summary?.id) return;
+    // Automatically collapse left sidebar for spacious Posts view (remembering previous state)
+    setSidebarCollapsed((prev) => {
+      if (sidebarBeforeDetailRef.current === null) {
+        sidebarBeforeDetailRef.current = prev;
+      }
+      return true;
+    });
     setDetailListing(summary);
     setRecentListings((prev) => {
       const entry = {
@@ -231,6 +275,14 @@ export default function App() {
       }
       return next;
     });
+  }, []);
+
+  const handleCloseListingDetail = useCallback(() => {
+    setDetailListing(null);
+    if (sidebarBeforeDetailRef.current !== null) {
+      setSidebarCollapsed(sidebarBeforeDetailRef.current);
+      sidebarBeforeDetailRef.current = null;
+    }
   }, []);
 
   const handleQuickThemeSelect = useCallback(
@@ -256,6 +308,198 @@ export default function App() {
     }
   }, []);
 
+  const [detachedZoom, setDetachedZoom] = useState(1.0);
+
+  useEffect(() => {
+    if (!isDetachedAbsensi) return;
+    window.rwcApi?.getZoom?.().then((z) => {
+      if (typeof z === 'number') setDetachedZoom(z);
+    });
+    const unsubZoom = window.rwcApi?.onZoomChange?.(setDetachedZoom);
+    const handleWheel = (e) => {
+      if (e.ctrlKey) {
+        e.preventDefault();
+        window.rwcApi?.getZoom?.().then((cur) => {
+          const delta = e.deltaY < 0 ? 0.1 : -0.1;
+          window.rwcApi?.setZoom?.((cur || 1.0) + delta);
+        });
+      }
+    };
+    window.addEventListener('wheel', handleWheel, { passive: false });
+    return () => {
+      unsubZoom && unsubZoom();
+      window.removeEventListener('wheel', handleWheel);
+    };
+  }, [isDetachedAbsensi]);
+
+  if (isDetachedAbsensi) {
+    return (
+      <LanguageProvider lang={language}>
+        <div className="rwc-app-shell h-screen w-screen flex flex-col bg-[#0B0D12] text-zinc-100 overflow-hidden">
+          {/* Draggable Mini Titlebar for Multi-Monitor Pop-Out Window */}
+          <header className="rwc-titlebar h-10 bg-[#0E1118] border-b border-white/[0.07] flex items-center justify-between px-3 select-none app-drag shrink-0">
+            <div className="flex items-center gap-2">
+              <div className="rwc-brand-badge w-6 h-6 rounded-md bg-gradient-to-br from-amber-400 to-yellow-500 flex items-center justify-center">
+                <UserCheck className="w-3.5 h-3.5 text-zinc-950 stroke-[2.5]" />
+              </div>
+              <span className="rwc-brand-title text-xs font-extrabold tracking-wide text-white">
+                ABSENSI RAPAT • RWC TERMINAL
+              </span>
+              <span className="text-[10px] px-1.5 py-0.5 rounded bg-emerald-500/15 text-emerald-300 border border-emerald-500/25 font-semibold">
+                Window Terpisah
+              </span>
+            </div>
+            <div className="flex items-center gap-2 app-no-drag">
+              <div
+                className="flex items-center gap-0.5 px-1 py-0.5 rounded-lg bg-white/[0.04] border border-white/[0.07]"
+                title="Zoom halaman (Ctrl + / Ctrl - / Ctrl 0)"
+              >
+                <button
+                  onClick={() => window.rwcApi?.setZoom?.(detachedZoom - 0.1)}
+                  className="p-1 rounded text-zinc-400 hover:text-white hover:bg-white/10 transition-colors"
+                  title="Perkecil (Ctrl -)"
+                >
+                  <ZoomOut className="w-3 h-3" />
+                </button>
+                <button
+                  onClick={() => window.rwcApi?.setZoom?.(1.0)}
+                  className="px-1.5 text-[10px] font-mono font-semibold text-zinc-300 hover:text-amber-300 transition-colors"
+                  title="Reset Zoom 100% (Ctrl 0)"
+                >
+                  {Math.round(detachedZoom * 100)}%
+                </button>
+                <button
+                  onClick={() => window.rwcApi?.setZoom?.(detachedZoom + 0.1)}
+                  className="p-1 rounded text-zinc-400 hover:text-white hover:bg-white/10 transition-colors"
+                  title="Perbesar (Ctrl +)"
+                >
+                  <ZoomIn className="w-3 h-3" />
+                </button>
+              </div>
+              <div className="h-4 w-px bg-white/10" />
+              <div className="flex items-center">
+                <button
+                  onClick={() => window.rwcApi?.windowMinimize()}
+                  className="w-8 h-7 flex items-center justify-center rounded-md text-zinc-400 hover:text-white hover:bg-white/10"
+                  title="Minimize"
+                >
+                  <Minus className="w-3.5 h-3.5" />
+                </button>
+                <button
+                  onClick={() => window.rwcApi?.windowMaximize()}
+                  className="w-8 h-7 flex items-center justify-center rounded-md text-zinc-400 hover:text-white hover:bg-white/10"
+                  title="Maximize"
+                >
+                  <Square className="w-3 h-3" />
+                </button>
+                <button
+                  onClick={() => window.rwcApi?.windowClose()}
+                  className="w-8 h-7 flex items-center justify-center rounded-md text-zinc-400 hover:text-white hover:bg-rose-500/80"
+                  title="Close"
+                >
+                  <X className="w-3.5 h-3.5" />
+                </button>
+              </div>
+            </div>
+          </header>
+          <main className="rwc-main flex-1 overflow-hidden">
+            <AbsensiPage addToast={addToast} isDetached={true} />
+          </main>
+          {/* Automatic Update Available Popup Modal */}
+      {showUpdatePopup && updateInfo?.hasUpdate && (
+        <div className="fixed inset-0 z-[9990] flex items-center justify-center bg-black/75 p-4">
+          <div className="w-full max-w-md rounded-2xl bg-[#12151E] border border-emerald-400/35 shadow-2xl overflow-hidden">
+            <div className="px-5 py-4 border-b border-white/[0.08] bg-gradient-to-r from-emerald-500/15 to-sky-500/10 flex items-center justify-between">
+              <div className="flex items-center gap-2.5">
+                <div className="w-9 h-9 rounded-xl bg-emerald-500/20 border border-emerald-400/40 flex items-center justify-center">
+                  <ArrowUpCircle className="w-5 h-5 text-emerald-300" />
+                </div>
+                <div>
+                  <div className="text-sm font-extrabold text-white flex items-center gap-1.5">
+                    <span>Update Baru Tersedia!</span>
+                    <Sparkles className="w-3.5 h-3.5 text-amber-400" />
+                  </div>
+                  <div className="text-[11px] font-mono text-emerald-300">
+                    v{updateInfo.currentVersion} → v{updateInfo.latestVersion}
+                  </div>
+                </div>
+              </div>
+              {!installingUpdate && (
+                <button
+                  type="button"
+                  onClick={() => setShowUpdatePopup(false)}
+                  className="p-1.5 rounded-lg text-zinc-400 hover:text-white hover:bg-white/10"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              )}
+            </div>
+
+            <div className="p-5 space-y-4">
+              {updateInfo.releaseNotes ? (
+                <div className="p-3 rounded-xl bg-[#080A0F] border border-white/[0.07] max-h-52 overflow-y-auto text-xs text-zinc-300 leading-relaxed whitespace-pre-line">
+                  {updateInfo.releaseNotes}
+                </div>
+              ) : (
+                <p className="text-xs text-zinc-300">
+                  Versi terbaru <strong>RWC Terminal v{updateInfo.latestVersion}</strong> sudah siap dipasang dengan fitur dan perbaikan terbaru.
+                </p>
+              )}
+
+              {installingUpdate && (
+                <div className="space-y-1.5">
+                  <div className="flex items-center justify-between text-[11px] text-emerald-300 font-semibold">
+                    <span>Mengunduh installer pembaruan...</span>
+                    <span className="font-mono">{updateProgress?.percent ?? 0}%</span>
+                  </div>
+                  <div className="w-full h-2 rounded-full bg-black/50 overflow-hidden border border-white/10">
+                    <div
+                      className="h-full bg-gradient-to-r from-emerald-400 to-sky-400 transition-all duration-150"
+                      style={{ width: `${updateProgress?.percent ?? 0}%` }}
+                    />
+                  </div>
+                </div>
+              )}
+
+              <div className="flex items-center justify-end gap-2 pt-1">
+                {!installingUpdate && (
+                  <button
+                    type="button"
+                    onClick={() => setShowUpdatePopup(false)}
+                    className="px-4 py-2 rounded-xl text-xs font-semibold text-zinc-400 hover:text-white hover:bg-white/[0.06]"
+                  >
+                    Nanti Saja
+                  </button>
+                )}
+                <button
+                  type="button"
+                  onClick={handleInstallUpdateNow}
+                  disabled={installingUpdate}
+                  className="inline-flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-bold bg-emerald-500 hover:bg-emerald-400 disabled:opacity-70 text-zinc-950 transition-colors shadow-lg shadow-emerald-500/20"
+                >
+                  {installingUpdate ? (
+                    <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                  ) : (
+                    <Download className="w-3.5 h-3.5" />
+                  )}
+                  <span>
+                    {installingUpdate
+                      ? `Mengunduh ${updateProgress?.percent ?? 0}%...`
+                      : 'Download & Install Sekarang'}
+                  </span>
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      <ToastContainer toasts={toasts} onDismiss={dismissToast} />
+        </div>
+      </LanguageProvider>
+    );
+  }
+
   return (
     <LanguageProvider lang={language}>
     <div className="rwc-app-shell h-screen w-screen flex flex-col bg-[#0B0D12] text-zinc-100 overflow-hidden">
@@ -265,7 +509,7 @@ export default function App() {
         onQuickSearch={handleQuickSearch}
         onClearQuickSearch={handleClearQuickSearchRefresh}
         updateInfo={updateInfo}
-        onOpenUpdate={() => handleSelectTab('settings')}
+        onOpenUpdate={() => setShowUpdatePopup(true)}
         activeTab={activeTab}
         onSelectTab={handleSelectTab}
       />
@@ -357,8 +601,8 @@ export default function App() {
             onToggleCollapse={() => setSidebarCollapsed((c) => !c)}
           />
           <main className="rwc-main flex-1 overflow-hidden bg-[#080A0F] relative">
-            {/* Keep heavy data pages mounted once visited so tab switching & Back from Posts are 0ms instant */}
-            <div className={activeTab === 'dashboard' && !detailListing ? 'h-full' : 'hidden'}>
+            {/* Keep heavy data pages mounted & visible underneath so Back from Posts is 0ms with ZERO reflow */}
+            <div className={activeTab === 'dashboard' ? 'h-full' : 'hidden'}>
               <DashboardPage
                 quickSearchId={quickSearchId}
                 quickResetTick={quickResetTick}
@@ -371,7 +615,7 @@ export default function App() {
             </div>
 
             {mountedTabs.has('production') && (
-              <div className={activeTab === 'production' && !detailListing ? 'h-full' : 'hidden'}>
+              <div className={activeTab === 'production' ? 'h-full' : 'hidden'}>
                 <ProductionPage
                   addToast={addToast}
                   settings={settings}
@@ -383,19 +627,20 @@ export default function App() {
             )}
 
             {mountedTabs.has('task-edit') && (
-              <div className={activeTab === 'task-edit' && !detailListing ? 'h-full' : 'hidden'}>
+              <div className={activeTab === 'task-edit' ? 'h-full' : 'hidden'}>
                 <TaskEditPage
                   addToast={addToast}
                   settings={settings}
                   onJumpToUpload={handleJumpToUpload}
                   onJumpToMockup={handleJumpToMockup}
                   onOpenListingDetail={handleOpenListingDetail}
+                  onOpenEditImages={(id) => setGlobalEditImagesId(id)}
                 />
               </div>
             )}
 
             {mountedTabs.has('weekly-meeting') && (
-              <div className={activeTab === 'weekly-meeting' && !detailListing ? 'h-full' : 'hidden'}>
+              <div className={activeTab === 'weekly-meeting' ? 'h-full' : 'hidden'}>
                 <WeeklyMeetingPage
                   addToast={addToast}
                   settings={settings}
@@ -406,17 +651,7 @@ export default function App() {
               </div>
             )}
 
-            {detailListing ? (
-              <ListingDetailView
-                listingSummary={detailListing}
-                onBack={() => setDetailListing(null)}
-                onOpenEditImages={(id) => setGlobalEditImagesId(id)}
-                onOpenDesign={(id) => setGlobalDesignId(id)}
-                onJumpToUpload={handleJumpToUpload}
-                settings={settings}
-                addToast={addToast}
-              />
-            ) : (
+            {!detailListing && (
               <>
                 {activeTab === 'download-tool' && (
                   <DownloadToolPage
@@ -456,6 +691,22 @@ export default function App() {
                 )}
               </>
             )}
+
+            {/* Posts Detail overlaid as absolute GPU layer — zero reflow of 100-card grid underneath! */}
+            {detailListing && (
+              <div className="rwc-detail-overlay absolute inset-0 z-20 bg-[#080A0F]">
+                <ListingDetailView
+                  key={detailListing.id}
+                  listingSummary={detailListing}
+                  onBack={handleCloseListingDetail}
+                  onOpenEditImages={(id) => setGlobalEditImagesId(id)}
+                  onOpenDesign={(id) => setGlobalDesignId(id)}
+                  onJumpToUpload={handleJumpToUpload}
+                  settings={settings}
+                  addToast={addToast}
+                />
+              </div>
+            )}
           </main>
           <RightRail
             collapsed={rightRailCollapsed}
@@ -487,6 +738,95 @@ export default function App() {
           onClose={() => setGlobalDesignId(null)}
           addToast={addToast}
         />
+      )}
+
+      {/* Automatic Update Available Popup Modal */}
+      {showUpdatePopup && updateInfo?.hasUpdate && (
+        <div className="fixed inset-0 z-[9990] flex items-center justify-center bg-black/75 p-4">
+          <div className="w-full max-w-md rounded-2xl bg-[#12151E] border border-emerald-400/35 shadow-2xl overflow-hidden">
+            <div className="px-5 py-4 border-b border-white/[0.08] bg-gradient-to-r from-emerald-500/15 to-sky-500/10 flex items-center justify-between">
+              <div className="flex items-center gap-2.5">
+                <div className="w-9 h-9 rounded-xl bg-emerald-500/20 border border-emerald-400/40 flex items-center justify-center">
+                  <ArrowUpCircle className="w-5 h-5 text-emerald-300" />
+                </div>
+                <div>
+                  <div className="text-sm font-extrabold text-white flex items-center gap-1.5">
+                    <span>Update Baru Tersedia!</span>
+                    <Sparkles className="w-3.5 h-3.5 text-amber-400" />
+                  </div>
+                  <div className="text-[11px] font-mono text-emerald-300">
+                    v{updateInfo.currentVersion} → v{updateInfo.latestVersion}
+                  </div>
+                </div>
+              </div>
+              {!installingUpdate && (
+                <button
+                  type="button"
+                  onClick={() => setShowUpdatePopup(false)}
+                  className="p-1.5 rounded-lg text-zinc-400 hover:text-white hover:bg-white/10"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              )}
+            </div>
+
+            <div className="p-5 space-y-4">
+              {updateInfo.releaseNotes ? (
+                <div className="p-3 rounded-xl bg-[#080A0F] border border-white/[0.07] max-h-52 overflow-y-auto text-xs text-zinc-300 leading-relaxed whitespace-pre-line">
+                  {updateInfo.releaseNotes}
+                </div>
+              ) : (
+                <p className="text-xs text-zinc-300">
+                  Versi terbaru <strong>RWC Terminal v{updateInfo.latestVersion}</strong> sudah siap dipasang dengan fitur dan perbaikan terbaru.
+                </p>
+              )}
+
+              {installingUpdate && (
+                <div className="space-y-1.5">
+                  <div className="flex items-center justify-between text-[11px] text-emerald-300 font-semibold">
+                    <span>Mengunduh installer pembaruan...</span>
+                    <span className="font-mono">{updateProgress?.percent ?? 0}%</span>
+                  </div>
+                  <div className="w-full h-2 rounded-full bg-black/50 overflow-hidden border border-white/10">
+                    <div
+                      className="h-full bg-gradient-to-r from-emerald-400 to-sky-400 transition-all duration-150"
+                      style={{ width: `${updateProgress?.percent ?? 0}%` }}
+                    />
+                  </div>
+                </div>
+              )}
+
+              <div className="flex items-center justify-end gap-2 pt-1">
+                {!installingUpdate && (
+                  <button
+                    type="button"
+                    onClick={() => setShowUpdatePopup(false)}
+                    className="px-4 py-2 rounded-xl text-xs font-semibold text-zinc-400 hover:text-white hover:bg-white/[0.06]"
+                  >
+                    Nanti Saja
+                  </button>
+                )}
+                <button
+                  type="button"
+                  onClick={handleInstallUpdateNow}
+                  disabled={installingUpdate}
+                  className="inline-flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-bold bg-emerald-500 hover:bg-emerald-400 disabled:opacity-70 text-zinc-950 transition-colors shadow-lg shadow-emerald-500/20"
+                >
+                  {installingUpdate ? (
+                    <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                  ) : (
+                    <Download className="w-3.5 h-3.5" />
+                  )}
+                  <span>
+                    {installingUpdate
+                      ? `Mengunduh ${updateProgress?.percent ?? 0}%...`
+                      : 'Download & Install Sekarang'}
+                  </span>
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
       )}
 
       <ToastContainer toasts={toasts} onDismiss={dismissToast} />

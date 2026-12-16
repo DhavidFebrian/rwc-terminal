@@ -45,7 +45,7 @@ const Titlebar = memo(function Titlebar({
   const [isMaximized, setIsMaximized] = useState(false);
   const [quickId, setQuickId] = useState('');
   const [zoom, setZoom] = useState(1.0);
-  const [appVersion, setAppVersion] = useState('1.4.0');
+  const [appVersion, setAppVersion] = useState('1.5.0');
 
   useEffect(() => {
     window.rwcApi?.getAppVersion?.().then((v) => {

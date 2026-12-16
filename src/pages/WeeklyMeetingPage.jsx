@@ -42,13 +42,59 @@ const KETERANGAN_PRESETS = [
 
 const QUICK_NOTES = ['ratio', 'perspective', 'remove object', 'retouch', 'drone'];
 
+const MONTH_NAME_MAP = {
+  JANUARI: 0,
+  FEBRUARI: 1,
+  MARET: 2,
+  APRIL: 3,
+  MEI: 4,
+  JUNI: 5,
+  JULI: 6,
+  AGUSTUS: 7,
+  SEPTEMBER: 8,
+  OKTOBER: 9,
+  NOVEMBER: 10,
+  DESEMBER: 11,
+};
+
+function getLocalTodayIso() {
+  const now = new Date();
+  return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+}
+
+function getMonthTuesdays(sheetName) {
+  const parts = String(sheetName || '').trim().toUpperCase().split(/\s+/);
+  const monthIdx = MONTH_NAME_MAP[parts[0]];
+  const year = parseInt(parts[1], 10) || new Date().getFullYear();
+  if (monthIdx === undefined) return [];
+  const daysInMonth = new Date(year, monthIdx + 1, 0).getDate();
+  const out = [];
+  for (let d = 1; d <= daysInMonth; d++) {
+    const dt = new Date(year, monthIdx, d);
+    if (dt.getDay() === 2) {
+      out.push(`${year}-${String(monthIdx + 1).padStart(2, '0')}-${String(d).padStart(2, '0')}`);
+    }
+  }
+  return out;
+}
+
 function getKeteranganBadgeClass(ket = '') {
   const k = ket.toUpperCase();
-  if (k.includes('HOT')) return 'bg-orange-500/20 text-orange-300 border-orange-500/30';
-  if (k.includes('IG')) return 'bg-pink-500/20 text-pink-300 border-pink-500/30';
-  if (k.includes('FOTO')) return 'bg-sky-500/20 text-sky-300 border-sky-500/30';
+  if (k.includes('HOT')) return 'bg-orange-500/25 text-orange-300 border-orange-500/40';
+  if (k === 'IG' || k.includes('IG')) return 'bg-blue-500/25 text-blue-300 border-blue-500/40';
+  if (k.includes('FOTO') || k.includes('RESHOOT') || k.includes('RE-SHOOT'))
+    return 'bg-rose-500/25 text-rose-300 border-rose-500/40';
   if (k.includes('VIDEO') || k.includes('REELS')) return 'bg-violet-500/20 text-violet-300 border-violet-500/30';
   return 'bg-white/[0.08] text-zinc-300 border-white/10';
+}
+
+function getKeteranganOutlineClass(ket = '') {
+  const k = String(ket || '').trim().toUpperCase();
+  if (k === 'IG') return 'border-2 border-blue-500 ring-1 ring-blue-500/35 hover:border-blue-400';
+  if (k.includes('HOT')) return 'border-2 border-orange-500 ring-1 ring-orange-500/35 hover:border-orange-400';
+  if (k.includes('FOTO ULANG') || k.includes('RESHOOT') || k.includes('RE-SHOOT'))
+    return 'border-2 border-rose-500 ring-1 ring-rose-500/35 hover:border-rose-400';
+  return 'border border-white/[0.08] hover:border-amber-400/45';
 }
 
 function isPostedIg(val) {
@@ -92,15 +138,9 @@ const MeetingCard = memo(function MeetingCard({
         })
       }
       onMouseEnter={() => cleanId && window.rwcApi?.prefetchDetail?.(cleanId)}
-      className={`listing-card-perf surface-card group rounded-2xl border overflow-hidden transition-colors ${
+      className={`listing-card-perf surface-card group rounded-2xl overflow-hidden transition-colors ${
         cleanId ? 'cursor-pointer' : ''
-      } ${
-        item.meHighlighted
-          ? 'border-amber-400 ring-1 ring-amber-400/40'
-          : posted
-          ? 'border-emerald-500/35 hover:border-amber-400/50'
-          : 'border-white/[0.08] hover:border-amber-400/45'
-      }`}
+      } ${getKeteranganOutlineClass(item.keterangan)}`}
     >
       <div className="relative aspect-[3/4] bg-[#06080D] overflow-hidden flex items-center justify-center">
         {portal?.thumbnail ? (
@@ -292,12 +332,22 @@ export default function WeeklyMeetingPage({ addToast, settings, onJumpToUpload, 
   const [sheetName, setSheetName] = useState(getCurrentSheetName());
   const [viewTab, setViewTab] = useState('meeting'); // 'meeting' | 'scheduling'
   const [schedTab, setSchedTab] = useState('unscheduled'); // 'unscheduled' | 'scheduled'
-  const [selectedDate, setSelectedDate] = useState('ALL');
+  const [selectedDate, setSelectedDate] = useState(() => {
+    const tuesdays = getMonthTuesdays(getCurrentSheetName());
+    const todayLocal = getLocalTodayIso();
+    const pastOrToday = tuesdays.filter((d) => d <= todayLocal);
+    return pastOrToday.length > 0 ? pastOrToday[pastOrToday.length - 1] : tuesdays[0] || 'ALL';
+  });
+  const [keteranganFilter, setKeteranganFilter] = useState('ALL'); // 'ALL' | 'IG' | 'HOT PROPERTY' | 'FOTO ULANG'
   const [query, setQuery] = useState('');
 
   const [listings, setListings] = useState(() => meetingSheetCache.get(getCurrentSheetName()) || []);
   const [portalMap, setPortalMap] = useState(() => getPortalSnapshot());
   const fetchedIdsRef = useRef(new Set(Array.from(portalCardCache.keys())));
+  const scrollContainerRef = useRef(null);
+  const prevRowKeysRef = useRef(null);
+  const initialLoadDoneRef = useRef(false);
+  const lastDayIsoRef = useRef(getLocalTodayIso());
   const [loading, setLoading] = useState(() => !meetingSheetCache.has(getCurrentSheetName()));
   const [busyKey, setBusyKey] = useState('');
 
@@ -305,17 +355,21 @@ export default function WeeklyMeetingPage({ addToast, settings, onJumpToUpload, 
   const [formModal, setFormModal] = useState(null);
   const [lookingUp, setLookingUp] = useState(false);
 
-  const pickCurrentWeekMeetingDate = useCallback((list) => {
-    const dates = Array.from(new Set((list || []).map((l) => l.date).filter(Boolean))).sort();
+  const pickCurrentWeekMeetingDate = useCallback((list, targetSheet) => {
+    const tuesdays = getMonthTuesdays(targetSheet || sheetName);
+    const listDates = (list || []).map((l) => l.date).filter(Boolean);
+    const dates = Array.from(new Set([...tuesdays, ...listDates])).sort();
     if (dates.length === 0) return 'ALL';
-    const todayIso = new Date().toISOString().slice(0, 10);
-    const pastOrToday = dates.filter((d) => d <= todayIso);
+    const todayLocal = getLocalTodayIso();
+    const pastOrToday = dates.filter((d) => d <= todayLocal);
     if (pastOrToday.length > 0) return pastOrToday[pastOrToday.length - 1];
     return dates[0];
-  }, []);
+  }, [sheetName]);
+
+  const lastSigRef = useRef('');
 
   const loadData = useCallback(
-    async (silent = false) => {
+    async (silent = false, fast = false) => {
       const cached = meetingSheetCache.get(sheetName);
       if (cached && !silent) {
         setListings(cached);
@@ -324,12 +378,16 @@ export default function WeeklyMeetingPage({ addToast, settings, onJumpToUpload, 
       } else if (!silent) {
         setLoading(true);
       }
-      const res = await window.rwcApi.getWeeklyMeeting({ sheetName, force: silent });
+      const res = await window.rwcApi.getWeeklyMeeting({ sheetName, force: silent, fast });
       if (res.ok) {
         const list = res.listings || [];
-        meetingSheetCache.set(sheetName, list);
-        setListings(list);
-        if (!silent) setSelectedDate(pickCurrentWeekMeetingDate(list));
+        const sig = JSON.stringify(list);
+        if (sig !== lastSigRef.current) {
+          lastSigRef.current = sig;
+          meetingSheetCache.set(sheetName, list);
+          setListings(list);
+        }
+        if (!silent) setSelectedDate((prev) => (prev === 'ALL' ? pickCurrentWeekMeetingDate(list) : prev));
       } else if (!silent) {
         addToast({ type: 'error', title: 'Gagal Memuat Weekly Meeting', message: res.error });
       }
@@ -339,18 +397,38 @@ export default function WeeklyMeetingPage({ addToast, settings, onJumpToUpload, 
   );
 
   useEffect(() => {
-    loadData(false);
-  }, [loadData]);
+    lastSigRef.current = '';
+    prevRowKeysRef.current = null;
+    initialLoadDoneRef.current = false;
+    setSelectedDate(pickCurrentWeekMeetingDate(meetingSheetCache.get(sheetName) || [], sheetName));
+    loadData(false, false).finally(() => {
+      initialLoadDoneRef.current = true;
+    });
+  }, [loadData, sheetName, pickCurrentWeekMeetingDate]);
 
-  // Silent auto-refresh every 60s
-  useAutoRefresh(() => loadData(true), 60000, true);
+  // Automatically switch selected meeting date if local WIB date crosses midnight (e.g. Mon 23:59 -> Tue 00:00)
+  useEffect(() => {
+    const timer = setInterval(() => {
+      const todayLocal = getLocalTodayIso();
+      if (todayLocal !== lastDayIsoRef.current) {
+        lastDayIsoRef.current = todayLocal;
+        setSelectedDate(pickCurrentWeekMeetingDate(listings, sheetName));
+      }
+    }, 30000);
+    return () => clearInterval(timer);
+  }, [listings, sheetName, pickCurrentWeekMeetingDate]);
 
+  // Near-real-time live sync every 4 seconds (fast single-call polling with zero flicker)
+  useAutoRefresh(() => loadData(true, true), 4000, true);
+
+  // Include ALL Tuesdays of the selected month (e.g. 1, 8, 15, 22, 29) + any dates present in listings
   const uniqueDates = useMemo(() => {
-    const set = new Set(listings.map((l) => l.date).filter(Boolean));
+    const tuesdays = getMonthTuesdays(sheetName);
+    const set = new Set([...tuesdays, ...listings.map((l) => l.date).filter(Boolean)]);
     return Array.from(set).sort();
-  }, [listings]);
+  }, [sheetName, listings]);
 
-  const filteredListings = useMemo(() => {
+  const dateScopedListings = useMemo(() => {
     return listings.filter((item) => {
       if (selectedDate !== 'ALL' && item.date !== selectedDate) return false;
       if (!query.trim()) return true;
@@ -360,6 +438,67 @@ export default function WeeklyMeetingPage({ addToast, settings, onJumpToUpload, 
         .includes(q);
     });
   }, [listings, selectedDate, query]);
+
+  const keteranganCounts = useMemo(() => {
+    let ig = 0;
+    let hot = 0;
+    let fotoUlang = 0;
+    for (const item of dateScopedListings) {
+      const k = String(item.keterangan || '').trim().toUpperCase();
+      if (k === 'IG') ig++;
+      else if (k.includes('HOT')) hot++;
+      else if (k.includes('FOTO ULANG') || k.includes('RESHOOT') || k.includes('RE-SHOOT')) fotoUlang++;
+    }
+    return { total: dateScopedListings.length, ig, hot, fotoUlang };
+  }, [dateScopedListings]);
+
+  const filteredListings = useMemo(() => {
+    if (keteranganFilter === 'ALL') return dateScopedListings;
+    return dateScopedListings.filter((item) => {
+      const k = String(item.keterangan || '').trim().toUpperCase();
+      if (keteranganFilter === 'IG') return k === 'IG';
+      if (keteranganFilter === 'HOT PROPERTY') return k.includes('HOT');
+      if (keteranganFilter === 'FOTO ULANG') return k.includes('FOTO ULANG') || k.includes('RESHOOT') || k.includes('RE-SHOOT');
+      return true;
+    });
+  }, [dateScopedListings, keteranganFilter]);
+
+  // Reset auto-scroll tracker when user explicitly switches date/filter/search/tab
+  useEffect(() => {
+    prevRowKeysRef.current = null;
+  }, [selectedDate, keteranganFilter, query, viewTab, sheetName]);
+
+  // Auto-scroll smoothly to bottom ONLY when NEW listing card(s) arrive AFTER initial load is complete
+  useEffect(() => {
+    if (loading || !initialLoadDoneRef.current) {
+      prevRowKeysRef.current = null;
+      return;
+    }
+    const currentKeys = new Set(
+      filteredListings.map((l) => `${l.date || ''}::${l.idListing || ''}::${l.row || l.no || ''}`)
+    );
+    if (prevRowKeysRef.current === null) {
+      prevRowKeysRef.current = currentKeys;
+      return;
+    }
+    let hasNew = false;
+    for (const k of currentKeys) {
+      if (!prevRowKeysRef.current.has(k)) {
+        hasNew = true;
+        break;
+      }
+    }
+    prevRowKeysRef.current = currentKeys;
+
+    if (hasNew && scrollContainerRef.current) {
+      requestAnimationFrame(() => {
+        const el = scrollContainerRef.current;
+        if (el) {
+          el.scrollTo({ top: el.scrollHeight, behavior: 'smooth' });
+        }
+      });
+    }
+  }, [filteredListings, loading]);
 
   // Batch-fetch portal thumbnails once per unique ID (ref-guarded — zero cascade re-renders!)
   useEffect(() => {
@@ -438,11 +577,51 @@ export default function WeeklyMeetingPage({ addToast, settings, onJumpToUpload, 
     }
   };
 
-  const handleSaveListing = async (e) => {
+  const handleSaveListing = (e) => {
     e.preventDefault();
     if (!formModal) return;
     const { mode, data } = formModal;
-    setBusyKey('save-wm');
+    const snapshot = listings;
+
+    // 0ms instant optimistic update & close modal immediately
+    if (mode === 'add') {
+      const tempItem = {
+        no: Date.now(),
+        row: Date.now(),
+        colIndex: 0,
+        date: data.date,
+        idListing: String(data.idListing || '').trim(),
+        namaMe: data.namaMe || '',
+        keterangan: data.keterangan || '',
+        catatan: data.catatan || '',
+        postingIg: '',
+        jadwalPosting: '',
+        meHighlighted: false,
+      };
+      setListings((prev) => {
+        const next = [...prev, tempItem];
+        meetingSheetCache.set(sheetName, next);
+        return next;
+      });
+    } else {
+      setListings((prev) => {
+        const next = prev.map((l) =>
+          (l.row || l.no) === (data.row || data.no) && l.colIndex === data.colIndex
+            ? {
+                ...l,
+                idListing: data.idListing,
+                namaMe: data.namaMe,
+                keterangan: data.keterangan,
+                catatan: data.catatan,
+              }
+            : l
+        );
+        meetingSheetCache.set(sheetName, next);
+        return next;
+      });
+    }
+    setFormModal(null);
+
     const payload =
       mode === 'add'
         ? {
@@ -467,122 +646,150 @@ export default function WeeklyMeetingPage({ addToast, settings, onJumpToUpload, 
             catatan: data.catatan,
           };
 
-    const res = await window.rwcApi.mutateWeeklyMeeting(payload);
-    setBusyKey('');
-    if (res.ok) {
-      addToast({
-        type: 'success',
-        title: mode === 'add' ? 'Listing Meeting Ditambahkan' : 'Listing Meeting Diperbarui',
-        message: `Tersinkron ke Google Sheets (${sheetName}).`,
-      });
-      setFormModal(null);
-      loadData();
-    } else {
-      addToast({ type: 'error', title: 'Gagal Menyimpan', message: res.error });
-    }
+    window.rwcApi.mutateWeeklyMeeting(payload).then((res) => {
+      if (res.ok) {
+        addToast({
+          type: 'success',
+          title: mode === 'add' ? 'Listing Meeting Ditambahkan' : 'Listing Meeting Diperbarui',
+          message: `Tersinkron ke Google Sheets (${sheetName}).`,
+        });
+        loadData(true, true);
+      } else {
+        setListings(snapshot);
+        meetingSheetCache.set(sheetName, snapshot);
+        addToast({ type: 'error', title: 'Gagal Menyimpan', message: res.error });
+      }
+    });
   };
 
-  const handleTogglePostingIg = async (item) => {
+  const handleTogglePostingIg = (item) => {
     const nextVal = !isPostedIg(item.postingIg);
-    const key = `ig-${item.row || item.no}-${item.colIndex}`;
-    setBusyKey(key);
-    const res = await window.rwcApi.mutateWeeklyMeeting({
-      action: 'update_weekly_meeting_posting_ig',
-      sheetName,
-      date: item.date,
-      row: item.row || item.no,
-      colIndex: item.colIndex,
-      postingIg: nextVal,
-    });
-    setBusyKey('');
-    if (res.ok) {
-      setListings((prev) =>
-        prev.map((l) =>
-          (l.row || l.no) === (item.row || item.no) && l.colIndex === item.colIndex
-            ? { ...l, postingIg: nextVal ? 'TRUE' : '' }
-            : l
-        )
+    // 0ms optimistic toggle
+    setListings((prev) => {
+      const next = prev.map((l) =>
+        (l.row || l.no) === (item.row || item.no) && l.colIndex === item.colIndex
+          ? { ...l, postingIg: nextVal ? 'TRUE' : '' }
+          : l
       );
-      addToast({
-        type: 'success',
-        title: 'Status IG Diperbarui',
-        message: `#${item.idListing} → ${nextVal ? 'Sudah Posting IG' : 'Pending'}`,
+      meetingSheetCache.set(sheetName, next);
+      return next;
+    });
+
+    window.rwcApi
+      .mutateWeeklyMeeting({
+        action: 'update_weekly_meeting_posting_ig',
+        sheetName,
+        date: item.date,
+        row: item.row || item.no,
+        colIndex: item.colIndex,
+        postingIg: nextVal,
+      })
+      .then((res) => {
+        if (!res.ok) {
+          loadData(true, true);
+          addToast({ type: 'error', title: 'Gagal Update IG', message: res.error });
+        }
       });
-    } else {
-      addToast({ type: 'error', title: 'Gagal Update IG', message: res.error });
-    }
   };
 
-  const handleToggleHighlight = async (item) => {
+  const handleToggleHighlight = (item) => {
     const nextVal = !item.meHighlighted;
-    const res = await window.rwcApi.mutateWeeklyMeeting({
-      action: 'update_weekly_meeting_me_highlight',
-      sheetName,
-      date: item.date,
-      row: item.row || item.no,
-      colIndex: item.colIndex,
-      idListing: item.idListing,
-      highlighted: nextVal,
-    });
-    if (res.ok) {
-      setListings((prev) =>
-        prev.map((l) =>
-          (l.row || l.no) === (item.row || item.no) && l.colIndex === item.colIndex
-            ? { ...l, meHighlighted: nextVal }
-            : l
-        )
+    // 0ms optimistic toggle
+    setListings((prev) => {
+      const next = prev.map((l) =>
+        (l.row || l.no) === (item.row || item.no) && l.colIndex === item.colIndex
+          ? { ...l, meHighlighted: nextVal }
+          : l
       );
-    } else {
-      addToast({ type: 'error', title: 'Gagal Highlight ME', message: res.error });
-    }
-  };
+      meetingSheetCache.set(sheetName, next);
+      return next;
+    });
 
-  const handleUpdateScheduleDate = async (item, newDate) => {
-    const key = `sched-${item.row || item.no}-${item.colIndex}`;
-    setBusyKey(key);
-    const res = await window.rwcApi.mutateWeeklyMeeting({
-      action: 'update_weekly_meeting_schedule',
-      sheetName,
-      date: item.date,
-      row: item.row || item.no,
-      colIndex: item.colIndex,
-      jadwalPosting: newDate,
-    });
-    setBusyKey('');
-    if (res.ok) {
-      setListings((prev) =>
-        prev.map((l) =>
-          (l.row || l.no) === (item.row || item.no) && l.colIndex === item.colIndex
-            ? { ...l, jadwalPosting: newDate }
-            : l
-        )
-      );
-      addToast({
-        type: 'success',
-        title: 'Jadwal Posting Disimpan',
-        message: `#${item.idListing} dijadwalkan untuk ${newDate || 'Unscheduled'}`,
+    window.rwcApi
+      .mutateWeeklyMeeting({
+        action: 'update_weekly_meeting_me_highlight',
+        sheetName,
+        date: item.date,
+        row: item.row || item.no,
+        colIndex: item.colIndex,
+        idListing: item.idListing,
+        highlighted: nextVal,
+      })
+      .then((res) => {
+        if (!res.ok) {
+          loadData(true, false);
+          addToast({ type: 'error', title: 'Gagal Highlight ME', message: res.error });
+        }
       });
-    } else {
-      addToast({ type: 'error', title: 'Gagal Simpan Jadwal', message: res.error });
-    }
   };
 
-  const handleDelete = async (item) => {
-    if (!window.confirm(`Hapus listing #${item.idListing} dari Weekly Meeting (${item.date})?`)) return;
-    const res = await window.rwcApi.mutateWeeklyMeeting({
-      action: 'delete_weekly_meeting_listing',
-      sheetName,
-      date: item.date,
-      row: item.row || item.no,
-      colIndex: item.colIndex,
-      idListing: item.idListing,
+  const handleUpdateScheduleDate = (item, newDate) => {
+    // 0ms optimistic schedule date update
+    setListings((prev) => {
+      const next = prev.map((l) =>
+        (l.row || l.no) === (item.row || item.no) && l.colIndex === item.colIndex
+          ? { ...l, jadwalPosting: newDate }
+          : l
+      );
+      meetingSheetCache.set(sheetName, next);
+      return next;
     });
-    if (res.ok) {
-      addToast({ type: 'success', title: 'Dihapus', message: `Listing #${item.idListing} dihapus dari sheet.` });
-      loadData();
-    } else {
-      addToast({ type: 'error', title: 'Gagal Menghapus', message: res.error });
-    }
+
+    window.rwcApi
+      .mutateWeeklyMeeting({
+        action: 'update_weekly_meeting_schedule',
+        sheetName,
+        date: item.date,
+        row: item.row || item.no,
+        colIndex: item.colIndex,
+        jadwalPosting: newDate,
+      })
+      .then((res) => {
+        if (res.ok) {
+          addToast({
+            type: 'success',
+            title: 'Jadwal Posting Disimpan',
+            message: `#${item.idListing} dijadwalkan untuk ${newDate || 'Unscheduled'}`,
+          });
+        } else {
+          loadData(true, true);
+          addToast({ type: 'error', title: 'Gagal Simpan Jadwal', message: res.error });
+        }
+      });
+  };
+
+  const handleDelete = (item) => {
+    if (!window.confirm(`Hapus listing #${item.idListing} dari Weekly Meeting (${item.date})?`)) return;
+    const snapshot = listings;
+
+    // 0ms instant optimistic remove
+    setListings((prev) => {
+      const next = prev.filter(
+        (l) => !((l.row || l.no) === (item.row || item.no) && l.colIndex === item.colIndex)
+      );
+      meetingSheetCache.set(sheetName, next);
+      return next;
+    });
+
+    window.rwcApi
+      .mutateWeeklyMeeting({
+        action: 'delete_weekly_meeting_listing',
+        sheetName,
+        date: item.date,
+        row: item.row || item.no,
+        colIndex: item.colIndex,
+        idListing: item.idListing,
+      })
+      .then((res) => {
+        if (res.ok) {
+          addToast({ type: 'success', title: 'Dihapus', message: `Listing #${item.idListing} dihapus dari sheet.` });
+          loadData(true, true);
+        } else {
+          setListings(snapshot);
+          meetingSheetCache.set(sheetName, snapshot);
+          addToast({ type: 'error', title: 'Gagal Menghapus', message: res.error });
+        }
+      });
   };
 
   const handleQuickDownload = async (id) => {
@@ -639,7 +846,7 @@ export default function WeeklyMeetingPage({ addToast, settings, onJumpToUpload, 
               setFormModal({
                 mode: 'add',
                 data: {
-                  date: uniqueDates[uniqueDates.length - 1] || new Date().toISOString().slice(0, 10),
+                  date: selectedDate !== 'ALL' ? selectedDate : pickCurrentWeekMeetingDate(listings, sheetName),
                   idListing: '',
                   namaMe: '',
                   keterangan: 'HOT PROPERTY',
@@ -655,7 +862,7 @@ export default function WeeklyMeetingPage({ addToast, settings, onJumpToUpload, 
           </button>
 
           <button
-            onClick={loadData}
+            onClick={() => loadData(false)}
             disabled={loading}
             className="p-2 rounded-xl bg-white/[0.04] hover:bg-white/[0.08] text-zinc-300 border border-white/[0.08]"
           >
@@ -718,8 +925,73 @@ export default function WeeklyMeetingPage({ addToast, settings, onJumpToUpload, 
         </div>
       </div>
 
+      {/* Keterangan Filter & Live Counters (Total, IG, HOT PROPERTY, FOTO ULANG) */}
+      {viewTab === 'meeting' && (
+        <div className="px-6 py-2.5 bg-[#0B0D12]/60 border-b border-white/[0.05] flex flex-wrap items-center justify-between gap-2 shrink-0">
+          <div className="flex flex-wrap items-center gap-2">
+            {[
+              {
+                id: 'ALL',
+                label: 'Total Listing',
+                count: keteranganCounts.total,
+                activeCls: 'bg-amber-400 text-zinc-950 border-amber-300',
+                badgeCls: 'bg-black/20 text-zinc-950',
+              },
+              {
+                id: 'IG',
+                label: 'IG',
+                count: keteranganCounts.ig,
+                activeCls: 'bg-blue-500 text-white border-blue-400',
+                badgeCls: 'bg-black/25 text-white',
+              },
+              {
+                id: 'HOT PROPERTY',
+                label: 'HOT PROPERTY',
+                count: keteranganCounts.hot,
+                activeCls: 'bg-orange-500 text-white border-orange-400',
+                badgeCls: 'bg-black/25 text-white',
+              },
+              {
+                id: 'FOTO ULANG',
+                label: 'FOTO ULANG',
+                count: keteranganCounts.fotoUlang,
+                activeCls: 'bg-rose-500 text-white border-rose-400',
+                badgeCls: 'bg-black/25 text-white',
+              },
+            ].map((chip) => {
+              const active = keteranganFilter === chip.id;
+              return (
+                <button
+                  key={chip.id}
+                  type="button"
+                  onClick={() => setKeteranganFilter(chip.id)}
+                  className={`inline-flex items-center gap-2 px-3 py-1.5 rounded-xl text-xs font-bold border transition-colors ${
+                    active
+                      ? chip.activeCls
+                      : 'bg-white/[0.04] hover:bg-white/[0.09] text-zinc-300 border-white/[0.08]'
+                  }`}
+                >
+                  <span>{chip.label}</span>
+                  <span
+                    className={`px-1.5 py-0.5 rounded-md text-[10px] font-mono font-extrabold ${
+                      active ? chip.badgeCls : 'bg-white/[0.08] text-amber-300'
+                    }`}
+                  >
+                    {chip.count}
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+          <div className="text-[11px] text-zinc-400">
+            Menampilkan <strong className="text-white">{filteredListings.length}</strong> dari{' '}
+            <strong className="text-amber-300">{keteranganCounts.total}</strong> listing
+          </div>
+        </div>
+      )}
+
       {/* Main Content */}
-      <div className="flex-1 overflow-y-auto smooth-scroll p-6">
+      <div ref={scrollContainerRef} className="flex-1 overflow-y-auto smooth-scroll p-6">
         {loading ? (
           <div className="py-24 flex flex-col items-center justify-center gap-3 text-zinc-400">
             <Loader2 className="w-7 h-7 animate-spin text-amber-400" />

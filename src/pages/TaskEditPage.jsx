@@ -14,6 +14,8 @@ import {
   Loader2,
   ClipboardCheck,
   Calendar,
+  Film,
+  Pencil,
 } from 'lucide-react';
 import { getMonthOptions, getCurrentSheetName, formatIndoDate } from '../utils/months';
 import { useAutoRefresh } from '../utils/useAutoRefresh';
@@ -96,6 +98,7 @@ const TaskEditIgCard = memo(function TaskEditIgCard({
   busy,
   onOpenDetail,
   onToggleEdited,
+  onEditImages,
   onDownload,
   onUpload,
   onMockup,
@@ -224,7 +227,15 @@ const TaskEditIgCard = memo(function TaskEditIgCard({
           )}
 
           {cleanId && (
-            <div className="pt-2 border-t border-white/15 grid grid-cols-3 gap-1.5" onClick={(e) => e.stopPropagation()}>
+            <div className="pt-2 border-t border-white/15 grid grid-cols-4 gap-1" onClick={(e) => e.stopPropagation()}>
+              <button
+                onClick={() => onEditImages?.(cleanId)}
+                className="flex items-center justify-center gap-1 py-1.5 rounded-lg bg-sky-500/25 hover:bg-sky-500/40 border border-sky-400/35 text-[10px] font-semibold text-sky-200"
+                title="Edit Foto Portal (Hapus, Tambah Slot, Replace Foto)"
+              >
+                <Pencil className="w-3 h-3" />
+                <span>Edit</span>
+              </button>
               <button
                 onClick={() => onDownload(cleanId)}
                 className="flex items-center justify-center gap-1 py-1.5 rounded-lg bg-emerald-500/25 hover:bg-emerald-500/40 border border-emerald-400/30 text-[10px] font-semibold text-emerald-200"
@@ -254,11 +265,20 @@ const TaskEditIgCard = memo(function TaskEditIgCard({
   );
 });
 
-export default function TaskEditPage({ addToast, settings, onJumpToUpload, onJumpToMockup, onOpenListingDetail }) {
-  const monthOptions = getMonthOptions(new Date().getFullYear());
+export default function TaskEditPage({
+  addToast,
+  settings,
+  onJumpToUpload,
+  onJumpToMockup,
+  onOpenListingDetail,
+  onOpenEditImages,
+}) {
+  const currentYear = new Date().getFullYear();
+  const monthOptions = useMemo(() => getMonthOptions(currentYear), [currentYear]);
   const [sheetName, setSheetName] = useState(getCurrentSheetName());
-  const [tab, setTab] = useState('ig'); // 'ig' | 'done' | 'pasca'
+  const [tab, setTab] = useState('ig'); // 'ig' | 'done' | 'video' | 'pasca'
   const [scope, setScope] = useState('month'); // 'week' | 'month'
+  const [videoStatus, setVideoStatus] = useState('pending'); // 'pending' | 'done' | 'all'
   const [pascaFilter, setPascaFilter] = useState('Semua');
   const [query, setQuery] = useState('');
 
@@ -279,23 +299,54 @@ export default function TaskEditPage({ addToast, settings, onJumpToUpload, onJum
       } else if (!silent) {
         setLoading(true);
       }
+
+      if (sheetName === 'ALL_MONTHS') {
+        const allLabels = monthOptions.map((m) => m.label);
+        const [mAll, sAll] = await Promise.all([
+          Promise.all(
+            allLabels.map((lbl) =>
+              window.rwcApi
+                .getWeeklyMeeting({ sheetName: lbl, force })
+                .then((r) => (r.ok ? (r.listings || []).map((x) => ({ ...x, _sheetName: lbl })) : []))
+                .catch(() => [])
+            )
+          ),
+          Promise.all(
+            allLabels.map((lbl) =>
+              window.rwcApi
+                .getSchedules({ sheetName: lbl, force })
+                .then((r) => (r.ok ? (r.schedules || []).map((x) => ({ ...x, _sheetName: lbl })) : []))
+                .catch(() => [])
+            )
+          ),
+        ]);
+        const mergedM = mAll.flat();
+        const mergedS = sAll.flat();
+        meetingSheetCache.set('ALL_MONTHS', mergedM);
+        schedulesSheetCache.set('ALL_MONTHS', mergedS);
+        setMeetingListings(mergedM);
+        setSchedules(mergedS);
+        setLoading(false);
+        return;
+      }
+
       const [mRes, sRes] = await Promise.all([
         window.rwcApi.getWeeklyMeeting({ sheetName, force }),
         window.rwcApi.getSchedules({ sheetName, force }),
       ]);
       if (mRes.ok) {
-        const list = mRes.listings || [];
+        const list = (mRes.listings || []).map((x) => ({ ...x, _sheetName: sheetName }));
         meetingSheetCache.set(sheetName, list);
         setMeetingListings(list);
       }
       if (sRes.ok) {
-        const list = sRes.schedules || [];
+        const list = (sRes.schedules || []).map((x) => ({ ...x, _sheetName: sheetName }));
         schedulesSheetCache.set(sheetName, list);
         setSchedules(list);
       }
       setLoading(false);
     },
-    [sheetName]
+    [sheetName, monthOptions]
   );
 
   useEffect(() => {
@@ -344,7 +395,36 @@ export default function TaskEditPage({ addToast, settings, onJumpToUpload, onJum
     return Array.from(map.values()).sort((a, b) => a.sortKey.localeCompare(b.sortKey));
   }, [activeIgList]);
 
-  // Tab 3: Pasca Shoot Tasks from Schedules (exact SFRD TaskDashboardScreen logic: type starts with "done" && status !== "done")
+  // Tab 3: Edit Video (exact SFRD Content -> Edit Video logic: type starts with "done" && contains "video")
+  const allVideoTasks = useMemo(() => {
+    return schedules.filter((s) => {
+      const typeLow = String(s.type || '').toLowerCase().trim();
+      const statusLow = String(s.status || '').toLowerCase().trim();
+      if (!typeLow.includes('done')) return false;
+      if (!typeLow.includes('video') && !statusLow.includes('video')) return false;
+      if (query.trim()) {
+        const q = query.toLowerCase();
+        return `${s.idListing} ${s.namaMe} ${s.lokasi} ${s.staff} ${s.type} ${s.status}`.toLowerCase().includes(q);
+      }
+      return true;
+    });
+  }, [schedules, query]);
+
+  const videoPendingCount = useMemo(
+    () => allVideoTasks.filter((s) => String(s.status || '').toLowerCase().trim() !== 'done').length,
+    [allVideoTasks]
+  );
+
+  const editVideoTasks = useMemo(() => {
+    return allVideoTasks.filter((s) => {
+      const isDone = String(s.status || '').toLowerCase().trim() === 'done';
+      if (videoStatus === 'pending') return !isDone;
+      if (videoStatus === 'done') return isDone;
+      return true;
+    });
+  }, [allVideoTasks, videoStatus]);
+
+  // Tab 4: Pasca Shoot Tasks from Schedules (exact SFRD TaskDashboardScreen logic: type starts with "done" && status !== "done")
   const pascaTasks = useMemo(() => {
     return schedules.filter((s) => {
       const typeLow = String(s.type || '').toLowerCase().trim();
@@ -363,7 +443,7 @@ export default function TaskEditPage({ addToast, settings, onJumpToUpload, onJum
 
   // Batch fetch portal thumbnails for visible tasks (ref-guarded to prevent lag)
   useEffect(() => {
-    const sourceList = tab === 'pasca' ? pascaTasks : activeIgList;
+    const sourceList = tab === 'pasca' ? pascaTasks : tab === 'video' ? editVideoTasks : activeIgList;
     const missingIds = Array.from(
       new Set(
         sourceList
@@ -387,16 +467,17 @@ export default function TaskEditPage({ addToast, settings, onJumpToUpload, onJum
           return next;
         });
       });
-  }, [tab, activeIgList, pascaTasks]);
+  }, [tab, activeIgList, editVideoTasks, pascaTasks]);
 
   const handleToggleIgEdited = useCallback(
     async (item) => {
+      const targetSheet = item._sheetName || (sheetName === 'ALL_MONTHS' ? getCurrentSheetName() : sheetName);
       const nextVal = !item.meHighlighted;
-      const key = `ig-${item.row || item.no}-${item.colIndex}`;
+      const key = `ig-${item.row || item.no}-${item.colIndex}-${targetSheet}`;
       setBusyKey(key);
       const res = await window.rwcApi.mutateWeeklyMeeting({
         action: 'update_weekly_meeting_me_highlight',
-        sheetName,
+        sheetName: targetSheet,
         date: item.date,
         row: item.row || item.no,
         colIndex: item.colIndex,
@@ -407,7 +488,9 @@ export default function TaskEditPage({ addToast, settings, onJumpToUpload, onJum
       if (res.ok) {
         setMeetingListings((prev) =>
           prev.map((l) =>
-            (l.row || l.no) === (item.row || item.no) && l.colIndex === item.colIndex
+            (l.row || l.no) === (item.row || item.no) &&
+            l.colIndex === item.colIndex &&
+            (l._sheetName || targetSheet) === targetSheet
               ? { ...l, meHighlighted: nextVal }
               : l
           )
@@ -415,7 +498,7 @@ export default function TaskEditPage({ addToast, settings, onJumpToUpload, onJum
         addToast({
           type: 'success',
           title: nextVal ? 'Edit Foto Selesai' : 'Dikembalikan ke Pending',
-          message: `Listing #${item.idListing} tersinkron ke Google Sheets.`,
+          message: `Listing #${item.idListing} tersinkron ke Google Sheets (${targetSheet}).`,
         });
       } else {
         addToast({ type: 'error', title: 'Gagal Update', message: res.error });
@@ -424,14 +507,29 @@ export default function TaskEditPage({ addToast, settings, onJumpToUpload, onJum
     [sheetName, addToast]
   );
 
-  const handleMarkPascaDone = useCallback(
+  const handleToggleScheduleStatus = useCallback(
     async (item) => {
-      setBusyKey(`pasca-${item.no}`);
+      const targetSheet = item._sheetName || (sheetName === 'ALL_MONTHS' ? getCurrentSheetName() : sheetName);
+      const isCurrentlyDone = String(item.status || '').toLowerCase().trim() === 'done';
+      const nextStatus = isCurrentlyDone ? 'Pending' : 'DONE';
+      setBusyKey(`pasca-${item.no}-${targetSheet}`);
+
+      // 0ms optimistic update
+      setSchedules((prev) => {
+        const next = prev.map((s) =>
+          s.no === item.no && s.idListing === item.idListing && (s._sheetName || targetSheet) === targetSheet
+            ? { ...s, status: nextStatus }
+            : s
+        );
+        schedulesSheetCache.set(sheetName, next);
+        return next;
+      });
+
       const res = await window.rwcApi.mutateSchedule({
         action: 'edit',
-        sheetName,
+        sheetName: targetSheet,
         ...item,
-        status: 'DONE',
+        status: nextStatus,
         originalIdListing: item.idListing,
         originalNamaMe: item.namaMe,
         originalTanggal: item.tanggal,
@@ -439,16 +537,20 @@ export default function TaskEditPage({ addToast, settings, onJumpToUpload, onJum
       });
       setBusyKey('');
       if (res.ok) {
-        setSchedules((prev) =>
-          prev.map((s) => (s.no === item.no && s.idListing === item.idListing ? { ...s, status: 'DONE' } : s))
-        );
-        addToast({ type: 'success', title: 'Task Selesai', message: `#${item.idListing || item.lokasi} → DONE` });
+        addToast({
+          type: 'success',
+          title: nextStatus === 'DONE' ? 'Task Selesai' : 'Dikembalikan ke Pending',
+          message: `#${item.idListing || item.lokasi} → ${nextStatus}`,
+        });
       } else {
+        loadData({ silent: true, force: true });
         addToast({ type: 'error', title: 'Gagal Update', message: res.error });
       }
     },
-    [sheetName, addToast]
+    [sheetName, addToast, loadData]
   );
+
+  const handleMarkPascaDone = handleToggleScheduleStatus;
 
   const handleDownload = useCallback(
     async (id) => {
@@ -482,6 +584,9 @@ export default function TaskEditPage({ addToast, settings, onJumpToUpload, onJum
             onChange={(e) => setSheetName(e.target.value)}
             className="h-9 px-3 rounded-xl bg-[#12151E] border border-white/10 text-xs text-white outline-none focus:border-amber-400/50"
           >
+            <option value="ALL_MONTHS" className="bg-[#12151E] font-bold">
+              SEMUA BULAN ({currentYear})
+            </option>
             {monthOptions.map((m) => (
               <option key={m.label} value={m.label} className="bg-[#12151E]">
                 {m.label}
@@ -523,6 +628,17 @@ export default function TaskEditPage({ addToast, settings, onJumpToUpload, onJum
             Done Edit ({igDoneTasks.length})
           </button>
           <button
+            onClick={() => setTab('video')}
+            className={`inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl text-xs font-semibold border transition-colors ${
+              tab === 'video'
+                ? 'bg-violet-500/25 text-violet-200 border-violet-400/45'
+                : 'bg-white/[0.03] text-zinc-400 hover:text-white border-white/[0.06]'
+            }`}
+          >
+            <Film className="w-3.5 h-3.5" />
+            <span>Edit Video ({videoPendingCount})</span>
+          </button>
+          <button
             onClick={() => setTab('pasca')}
             className={`px-3.5 py-1.5 rounded-xl text-xs font-semibold border transition-colors ${
               tab === 'pasca'
@@ -549,6 +665,24 @@ export default function TaskEditPage({ addToast, settings, onJumpToUpload, onJum
                   }`}
                 >
                   {s.label}
+                </button>
+              ))}
+            </div>
+          ) : tab === 'video' ? (
+            <div className="flex items-center p-0.5 rounded-lg bg-white/[0.04] border border-white/[0.07] text-[11px]">
+              {[
+                { id: 'pending', label: `Belum Selesai (${videoPendingCount})` },
+                { id: 'done', label: `Selesai (${allVideoTasks.length - videoPendingCount})` },
+                { id: 'all', label: `Semua (${allVideoTasks.length})` },
+              ].map((st) => (
+                <button
+                  key={st.id}
+                  onClick={() => setVideoStatus(st.id)}
+                  className={`px-2.5 py-1 rounded-md font-medium ${
+                    videoStatus === st.id ? 'bg-violet-500 text-white font-bold' : 'text-zinc-400 hover:text-white'
+                  }`}
+                >
+                  {st.label}
                 </button>
               ))}
             </div>
@@ -632,6 +766,7 @@ export default function TaskEditPage({ addToast, settings, onJumpToUpload, onJum
                           busy={busyKey === `ig-${item.row || item.no}-${item.colIndex}`}
                           onOpenDetail={onOpenListingDetail}
                           onToggleEdited={handleToggleIgEdited}
+                          onEditImages={onOpenEditImages}
                           onDownload={handleDownload}
                           onUpload={onJumpToUpload}
                           onMockup={onJumpToMockup}
@@ -641,6 +776,167 @@ export default function TaskEditPage({ addToast, settings, onJumpToUpload, onJum
                   </div>
                 </section>
               ))}
+            </div>
+          )
+        ) : tab === 'video' ? (
+          editVideoTasks.length === 0 ? (
+            <div className="py-20 text-center rounded-2xl bg-[#10131C] border border-white/[0.06] text-xs text-zinc-500">
+              {videoStatus === 'pending'
+                ? 'Semua task Edit Video pada bulan ini sudah selesai! 🎬'
+                : 'Tidak ada data Edit Video untuk filter ini.'}
+            </div>
+          ) : (
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4">
+              {editVideoTasks.map((item, idx) => {
+                const cleanId = String(item.idListing || '').replace(/\D/g, '');
+                const portal = cleanId ? portalMap[cleanId] : null;
+                const isHot = Boolean(portal?.isHotListing);
+                const isDone = String(item.status || '').toLowerCase().trim() === 'done';
+                return (
+                  <div
+                    key={`vid-${item.no}-${item.idListing}-${idx}`}
+                    onClick={() =>
+                      cleanId &&
+                      onOpenListingDetail?.({
+                        id: cleanId,
+                        thumbnail: portal?.thumbnail || '',
+                        agent: portal?.agent || item.namaMe,
+                        area: portal?.area || item.lokasi,
+                        priceSale: portal?.priceSale || '',
+                        priceRent: portal?.priceRent || '',
+                        isHotListing: isHot,
+                      })
+                    }
+                    onMouseEnter={() => cleanId && window.rwcApi?.prefetchDetail?.(cleanId)}
+                    className={`listing-card-perf surface-card rounded-2xl border overflow-hidden transition-colors ${
+                      cleanId ? 'cursor-pointer' : ''
+                    } ${
+                      isDone
+                        ? 'border-emerald-500/40'
+                        : 'border-violet-400/35 hover:border-violet-400/75'
+                    }`}
+                  >
+                    <div className="relative aspect-[3/4] bg-[#06080D] overflow-hidden flex items-center justify-center">
+                      {portal?.thumbnail ? (
+                        <img src={portal.thumbnail} alt="" loading="lazy" decoding="async" className="w-full h-full object-cover" />
+                      ) : (
+                        <div className="w-full h-full flex flex-col items-center justify-center text-zinc-600 text-xs gap-1">
+                          <Film className="w-7 h-7 opacity-40" />
+                          <span>#{item.idListing || '-'}</span>
+                        </div>
+                      )}
+
+                      <div className="absolute inset-x-0 bottom-0 h-2/3 bg-gradient-to-t from-black/95 via-black/70 to-transparent pointer-events-none" />
+
+                      {/* Top Left: ID + HOT */}
+                      <div className="absolute top-2.5 left-2.5 flex items-center gap-1.5 z-10 pointer-events-none">
+                        <span className="px-2 py-0.5 rounded-md bg-black/80 text-xs font-mono font-bold text-amber-300 border border-white/10">
+                          #{item.idListing || '-'}
+                        </span>
+                        {isHot && (
+                          <span className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-md bg-gradient-to-r from-orange-500 to-rose-500 text-white text-[9px] font-black uppercase">
+                            <Flame className="w-2.5 h-2.5 fill-white" />
+                            HOT
+                          </span>
+                        )}
+                      </div>
+
+                      {/* Top Right: Toggle DONE */}
+                      <div className="absolute top-2.5 right-2.5 z-10" onClick={(e) => e.stopPropagation()}>
+                        <button
+                          onClick={() => handleToggleScheduleStatus(item)}
+                          disabled={busyKey === `pasca-${item.no}`}
+                          className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[10px] font-bold border transition-colors shadow ${
+                            isDone
+                              ? 'bg-emerald-500 text-zinc-950 border-emerald-400 hover:bg-emerald-400'
+                              : 'bg-violet-500 text-white border-violet-300 hover:bg-emerald-500 hover:text-zinc-950'
+                          }`}
+                          title={isDone ? 'Klik untuk kembalikan ke Pending' : 'Tandai Edit Video Selesai (DONE)'}
+                        >
+                          {isDone ? <CheckCircle2 className="w-3 h-3" /> : <Clock className="w-3 h-3" />}
+                          <span>{isDone ? 'DONE' : 'Tandai DONE'}</span>
+                        </button>
+                      </div>
+
+                      {/* Bottom Overlay */}
+                      <div className="absolute inset-x-0 bottom-0 p-3.5 z-10 space-y-2">
+                        <div className="flex flex-wrap gap-1.5 pointer-events-none">
+                          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-violet-500/90 text-white text-[10px] font-extrabold uppercase">
+                            <Film className="w-2.5 h-2.5" /> EDIT VIDEO
+                          </span>
+                          {item.type && (
+                            <span className="px-2 py-0.5 rounded-md bg-black/70 text-amber-300 text-[10px] font-semibold border border-white/15">
+                              {item.type}
+                            </span>
+                          )}
+                          {item.status && !isDone && (
+                            <span className="px-2 py-0.5 rounded-md bg-amber-400/25 text-amber-200 text-[10px] font-bold border border-amber-400/35">
+                              {item.status}
+                            </span>
+                          )}
+                        </div>
+
+                        <div className="space-y-0.5 overlay-text-shadow pointer-events-none">
+                          <div className="text-sm font-extrabold text-white leading-snug line-clamp-2 flex items-start gap-1">
+                            <MapPin className="w-3.5 h-3.5 text-amber-400 shrink-0 mt-0.5" />
+                            <span>{item.lokasi || portal?.area || 'Lokasi belum diisi'}</span>
+                          </div>
+                          {item.tanggal && (
+                            <div className="text-[11px] font-semibold text-amber-300">
+                              📅 {formatIndoDate(item.tanggal)} {item.jam ? `• ${item.jam}` : ''}
+                            </div>
+                          )}
+                        </div>
+
+                        <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 text-[11px] text-zinc-200 overlay-text-shadow pointer-events-none">
+                          <span className="inline-flex items-center gap-1 capitalize font-semibold">
+                            <User className="w-3 h-3 text-amber-400" /> {item.namaMe || portal?.agent || '-'}
+                          </span>
+                          {item.staff && (
+                            <span className="text-[10px] text-zinc-300 bg-black/60 px-1.5 py-0.5 rounded border border-white/10">
+                              Staff: {item.staff}
+                            </span>
+                          )}
+                        </div>
+
+                        {cleanId && (
+                          <div className="pt-2 border-t border-white/15 grid grid-cols-4 gap-1" onClick={(e) => e.stopPropagation()}>
+                            <button
+                              onClick={() => onOpenEditImages?.(cleanId)}
+                              className="flex items-center justify-center gap-1 py-1.5 rounded-lg bg-sky-500/25 hover:bg-sky-500/40 border border-sky-400/35 text-[10px] font-semibold text-sky-200"
+                              title="Edit Foto Portal (Hapus, Tambah Slot, Replace Foto)"
+                            >
+                              <Pencil className="w-3 h-3" />
+                              <span>Edit</span>
+                            </button>
+                            <button
+                              onClick={() => handleDownload(cleanId)}
+                              className="flex items-center justify-center gap-1 py-1.5 rounded-lg bg-emerald-500/25 hover:bg-emerald-500/40 border border-emerald-400/30 text-[10px] font-semibold text-emerald-200"
+                            >
+                              <DownloadCloud className="w-3 h-3" />
+                              <span>Unduh</span>
+                            </button>
+                            <button
+                              onClick={() => onJumpToUpload(cleanId)}
+                              className="flex items-center justify-center gap-1 py-1.5 rounded-lg bg-amber-400/25 hover:bg-amber-400/40 border border-amber-400/35 text-[10px] font-semibold text-amber-200"
+                            >
+                              <UploadCloud className="w-3 h-3" />
+                              <span>Upload</span>
+                            </button>
+                            <button
+                              onClick={() => onJumpToMockup(cleanId)}
+                              className="flex items-center justify-center gap-1 py-1.5 rounded-lg bg-pink-500/25 hover:bg-pink-500/40 border border-pink-400/35 text-[10px] font-semibold text-pink-200"
+                            >
+                              <Instagram className="w-3 h-3" />
+                              <span>Mockup</span>
+                            </button>
+                          </div>
+                        )}
+                      </div>
+                    </div>
+                  </div>
+                );
+              })}
             </div>
           )
         ) : pascaTasks.length === 0 ? (
@@ -722,7 +1018,14 @@ export default function TaskEditPage({ addToast, settings, onJumpToUpload, onJum
                         📅 {formatIndoDate(item.tanggal)} • 👤 {item.namaMe || '-'} • 🎬 {item.staff || '-'}
                       </div>
                       {cleanId && (
-                        <div className="pt-2 border-t border-white/15 grid grid-cols-2 gap-1.5" onClick={(e) => e.stopPropagation()}>
+                        <div className="pt-2 border-t border-white/15 grid grid-cols-3 gap-1.5" onClick={(e) => e.stopPropagation()}>
+                          <button
+                            onClick={() => onOpenEditImages?.(cleanId)}
+                            className="flex items-center justify-center gap-1 py-1.5 rounded-lg bg-sky-500/25 hover:bg-sky-500/40 border border-sky-400/35 text-[10px] font-semibold text-sky-200"
+                            title="Edit Foto Portal (Hapus, Tambah Slot, Replace Foto)"
+                          >
+                            <Pencil className="w-3 h-3" /> Edit
+                          </button>
                           <button
                             onClick={() => handleDownload(cleanId)}
                             className="flex items-center justify-center gap-1 py-1.5 rounded-lg bg-emerald-500/25 hover:bg-emerald-500/40 text-[10px] font-semibold text-emerald-200"

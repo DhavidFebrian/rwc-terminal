@@ -83,8 +83,36 @@ function formatLocalizedDate(date, lang) {
   return `${days[date.getDay()]}, ${date.getDate()} ${months[date.getMonth()]} ${date.getFullYear()}`;
 }
 
-// Isolated 1-second clock widget (only this tiny node re-renders every second)
-const LiveClockWidget = memo(function LiveClockWidget({ collapsed, lang }) {
+function parseScheduleTimeToDate(baseDate, jamStr) {
+  const m = String(jamStr || '').match(/(\d{1,2})[:.](\d{2})/);
+  if (!m) return null;
+  const hh = parseInt(m[1], 10);
+  const mm = parseInt(m[2], 10);
+  if (hh < 0 || hh > 23 || mm < 0 || mm > 59) return null;
+  return new Date(baseDate.getFullYear(), baseDate.getMonth(), baseDate.getDate(), hh, mm, 0);
+}
+
+function formatCountdown(targetDate, now, isDone) {
+  if (isDone) return { label: 'Selesai', tone: 'orange' };
+  if (!targetDate) return { label: 'Hari ini', tone: 'blue' };
+  const diffSec = Math.floor((targetDate.getTime() - now.getTime()) / 1000);
+  if (diffSec > 0) {
+    const h = Math.floor(diffSec / 3600);
+    const m = Math.floor((diffSec % 3600) / 60);
+    const s = diffSec % 60;
+    const hh = String(h).padStart(2, '0');
+    const mm = String(m).padStart(2, '0');
+    const ss = String(s).padStart(2, '0');
+    return { label: `-${hh}:${mm}:${ss}`, tone: diffSec <= 1800 ? 'amber' : 'blue' };
+  }
+  if (diffSec >= -3600) {
+    return { label: 'Berlangsung', tone: 'emerald' };
+  }
+  return { label: 'Lewat', tone: 'muted' };
+}
+
+// Isolated 1-second clock + Today's Schedule Countdown widget
+const LiveClockWidget = memo(function LiveClockWidget({ collapsed, lang, todaySchedules = [], onJumpToProduction }) {
   const [now, setNow] = useState(() => new Date());
 
   useEffect(() => {
@@ -107,23 +135,84 @@ const LiveClockWidget = memo(function LiveClockWidget({ collapsed, lang }) {
   }
 
   return (
-    <div className="p-3 rounded-xl bg-white/[0.03] border border-white/[0.06] space-y-0.5" style={{ contain: 'content' }}>
-      <div className="flex items-center justify-between">
-        <span className="text-[10px] font-bold uppercase tracking-wider text-zinc-500 flex items-center gap-1">
-          <Clock className="w-3 h-3 text-amber-400" /> WIB
-        </span>
-        <span className="w-1.5 h-1.5 rounded-full bg-emerald-400" />
+    <div className="p-3 rounded-2xl bg-gradient-to-br from-white/[0.05] to-white/[0.02] border border-white/[0.08] space-y-2.5" style={{ contain: 'content' }}>
+      <div className="space-y-0.5">
+        <div className="flex items-center justify-between">
+          <span className="text-[10px] font-bold uppercase tracking-wider text-zinc-400 flex items-center gap-1">
+            <Clock className="w-3 h-3 text-amber-400" /> WIB
+          </span>
+          <span className="inline-flex items-center gap-1 text-[9.5px] font-semibold text-emerald-400">
+            <span className="w-1.5 h-1.5 rounded-full bg-emerald-400" />
+            LIVE
+          </span>
+        </div>
+        <div className="text-xl font-mono font-extrabold text-white tracking-tight leading-tight tabular-nums">
+          {formatWibClock(now)}
+        </div>
+        <div className="text-[11px] text-zinc-400">{formatLocalizedDate(now, lang)}</div>
       </div>
-      <div className="text-lg font-mono font-extrabold text-white tracking-tight leading-tight tabular-nums">
-        {formatWibClock(now)}
-      </div>
-      <div className="text-[11px] text-zinc-400">{formatLocalizedDate(now, lang)}</div>
+
+      {/* Today's Schedules + Live Countdown Timer */}
+      {todaySchedules.length > 0 && (
+        <div className="pt-2 border-t border-white/[0.07] space-y-1.5">
+          <div className="flex items-center justify-between text-[9.5px] font-bold uppercase tracking-wider text-amber-300">
+            <span>{lang === 'en' ? "Today's Schedule" : 'Jadwal Hari Ini'}</span>
+            <span className="px-1.5 py-0.5 rounded bg-amber-400/15 font-mono">{todaySchedules.length}</span>
+          </div>
+          <div className="space-y-1.5 max-h-32 overflow-y-auto pr-0.5">
+            {todaySchedules.map((sc, idx) => {
+              const target = parseScheduleTimeToDate(now, sc.jam);
+              const cd = formatCountdown(target, now, sc.isDone);
+              const pillCls =
+                cd.tone === 'amber'
+                  ? 'bg-amber-400/20 text-amber-300 border-amber-400/35'
+                  : cd.tone === 'emerald'
+                  ? 'bg-emerald-500/20 text-emerald-300 border-emerald-400/35'
+                  : cd.tone === 'orange'
+                  ? 'bg-orange-500/20 text-orange-300 border-orange-400/35'
+                  : cd.tone === 'blue'
+                  ? 'bg-sky-500/20 text-sky-300 border-sky-400/35'
+                  : 'bg-white/[0.06] text-zinc-400 border-white/10';
+              return (
+                <button
+                  key={`${sc.no || idx}-${sc.idListing || idx}`}
+                  type="button"
+                  onClick={onJumpToProduction}
+                  className="w-full text-left p-2 rounded-xl bg-black/25 hover:bg-black/40 border border-white/[0.06] transition-colors space-y-1"
+                >
+                  <div className="flex items-center justify-between gap-1.5">
+                    <span className="inline-flex items-center gap-1.5 min-w-0">
+                      <span
+                        className={`w-1.5 h-1.5 rounded-full shrink-0 ${sc.isDone ? 'bg-orange-400' : 'bg-sky-400'}`}
+                      />
+                      <span className="text-[10.5px] font-bold text-white truncate">
+                        {sc.lokasi || `#${sc.idListing || '-'}`}
+                      </span>
+                    </span>
+                    <span className={`px-1.5 py-0.5 rounded-md border text-[9.5px] font-mono font-bold tabular-nums shrink-0 ${pillCls}`}>
+                      {cd.label}
+                    </span>
+                  </div>
+                  <div className="flex items-center justify-between text-[9.5px] text-zinc-400">
+                    <span className="truncate">{sc.type} {sc.namaMe ? `• ${sc.namaMe}` : ''}</span>
+                    {sc.jam && <span className="font-mono text-zinc-300 shrink-0 ml-1">{sc.jam}</span>}
+                  </div>
+                </button>
+              );
+            })}
+          </div>
+        </div>
+      )}
     </div>
   );
 });
 
-// Compact SFRD Activity Calendar Widget (Blue dot = Active, Orange dot = Done)
-const ActivityCalendarWidget = memo(function ActivityCalendarWidget({ lang, onJumpToProduction }) {
+// Polished SFRD Activity Calendar Widget (Exact per-schedule dots: Blue = Active, Orange = Done)
+const ActivityCalendarWidget = memo(function ActivityCalendarWidget({
+  lang,
+  onJumpToProduction,
+  onTodaySchedulesChange,
+}) {
   const today = new Date();
   const [viewYear, setViewYear] = useState(today.getFullYear());
   const [viewMonth, setViewMonth] = useState(today.getMonth());
@@ -134,6 +223,7 @@ const ActivityCalendarWidget = memo(function ActivityCalendarWidget({ lang, onJu
   const [selectedDay, setSelectedDay] = useState(today.getDate());
 
   const sheetName = `${MONTH_SHEET_NAMES[viewMonth]} ${viewYear}`;
+  const currentMonthSheetName = `${MONTH_SHEET_NAMES[today.getMonth()]} ${today.getFullYear()}`;
 
   const fetchCalendarSchedules = useCallback(
     async (force = false) => {
@@ -169,10 +259,22 @@ const ActivityCalendarWidget = memo(function ActivityCalendarWidget({ lang, onJu
       else map[d].active++;
       map[d].items.push({ ...s, isDone });
     }
+    // Sort items inside each day by jam ascending
+    Object.values(map).forEach((entry) => {
+      entry.items.sort((a, b) => String(a.jam || '99:99').localeCompare(String(b.jam || '99:99')));
+    });
     return map;
   }, [schedules, viewYear, viewMonth]);
 
-  const firstDayOfWeek = new Date(viewYear, viewMonth, 1).getDay(); // 0=Sun..6=Sat
+  // Report today's schedules to LiveClockWidget whenever current month data updates
+  useEffect(() => {
+    if (sheetName === currentMonthSheetName) {
+      const todayEntry = byDay[today.getDate()];
+      onTodaySchedulesChange?.(todayEntry ? todayEntry.items : []);
+    }
+  }, [byDay, sheetName, currentMonthSheetName, onTodaySchedulesChange]);
+
+  const firstDayOfWeek = new Date(viewYear, viewMonth, 1).getDay();
   const daysInMonth = new Date(viewYear, viewMonth + 1, 0).getDate();
   const isThisMonth = viewYear === today.getFullYear() && viewMonth === today.getMonth();
 
@@ -191,73 +293,106 @@ const ActivityCalendarWidget = memo(function ActivityCalendarWidget({ lang, onJu
   };
 
   const selectedItems = selectedDay && byDay[selectedDay] ? byDay[selectedDay].items : [];
-  const dayHeaders = lang === 'en' ? ['S', 'M', 'T', 'W', 'T', 'F', 'S'] : ['M', 'S', 'S', 'R', 'K', 'J', 'S'];
+  const dayHeaders = lang === 'en' ? ['Su', 'Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa'] : ['Min', 'Sen', 'Sel', 'Rab', 'Kam', 'Jum', 'Sab'];
 
   return (
-    <div className="p-2.5 rounded-xl bg-white/[0.03] border border-white/[0.06] space-y-2">
-      <div className="flex items-center justify-between">
-        <span className="text-[10px] font-bold uppercase tracking-wider text-zinc-400 flex items-center gap-1">
-          <CalendarIcon className="w-3 h-3 text-amber-400" />
-          <span>{lang === 'en' ? 'Activity Calendar' : 'Kalender Kegiatan'}</span>
-        </span>
-        <div className="flex items-center gap-0.5">
+    <div className="p-3 rounded-2xl bg-gradient-to-b from-white/[0.045] to-white/[0.02] border border-white/[0.08] space-y-2.5 shadow-sm">
+      {/* Header */}
+      <div className="flex items-center justify-between gap-1">
+        <div className="flex items-center gap-1.5 min-w-0">
+          <div className="w-6 h-6 rounded-lg bg-amber-400/15 border border-amber-400/30 flex items-center justify-center shrink-0">
+            <CalendarIcon className="w-3.5 h-3.5 text-amber-400" />
+          </div>
+          <div className="min-w-0">
+            <div className="text-[11px] font-extrabold text-white leading-tight truncate">
+              {(lang === 'en' ? MONTH_LABELS_EN : MONTH_LABELS_ID)[viewMonth]} {viewYear}
+            </div>
+            <div className="text-[9px] text-zinc-400 leading-tight">
+              {lang === 'en' ? 'Activity Calendar' : 'Kalender Kegiatan'}
+            </div>
+          </div>
+        </div>
+        <div className="flex items-center gap-0.5 shrink-0">
           <button
             type="button"
             onClick={() => shiftMonth(-1)}
-            className="p-0.5 rounded hover:bg-white/10 text-zinc-400 hover:text-white"
+            className="p-1 rounded-lg bg-white/[0.04] hover:bg-white/12 text-zinc-400 hover:text-white transition-colors"
           >
             <ChevronLeft className="w-3.5 h-3.5" />
           </button>
           <button
             type="button"
             onClick={() => shiftMonth(1)}
-            className="p-0.5 rounded hover:bg-white/10 text-zinc-400 hover:text-white"
+            className="p-1 rounded-lg bg-white/[0.04] hover:bg-white/12 text-zinc-400 hover:text-white transition-colors"
           >
             <ChevronRight className="w-3.5 h-3.5" />
           </button>
         </div>
       </div>
 
-      <div className="text-[11px] font-bold text-white text-center">
-        {(lang === 'en' ? MONTH_LABELS_EN : MONTH_LABELS_ID)[viewMonth]} {viewYear}
-      </div>
-
-      <div className="grid grid-cols-7 gap-0.5 text-center">
+      {/* Calendar Grid */}
+      <div className="grid grid-cols-7 gap-1 text-center">
         {dayHeaders.map((dh, idx) => (
-          <div key={idx} className="text-[9px] font-bold text-zinc-500 py-0.5">
+          <div
+            key={idx}
+            className={`text-[9px] font-bold py-0.5 uppercase tracking-tight ${
+              idx === 0 ? 'text-rose-400/80' : 'text-zinc-500'
+            }`}
+          >
             {dh}
           </div>
         ))}
         {cells.map((day, idx) => {
-          if (!day) return <div key={`empty-${idx}`} className="h-6" />;
+          if (!day) return <div key={`empty-${idx}`} className="h-8" />;
           const info = byDay[day];
           const isToday = isThisMonth && day === today.getDate();
           const isSelected = selectedDay === day;
+          const isSunday = idx % 7 === 0;
+          const dots = info ? info.items.slice(0, 6) : [];
+          const extraCount = info && info.items.length > 6 ? info.items.length - 6 : 0;
+
           return (
             <button
               key={day}
               type="button"
               onClick={() => setSelectedDay(day === selectedDay ? null : day)}
-              className={`h-6 rounded-md flex flex-col items-center justify-center relative transition-colors ${
+              className={`h-8 rounded-lg flex flex-col items-center justify-center gap-0.5 relative transition-all ${
                 isSelected
-                  ? 'bg-amber-400 text-zinc-950 font-extrabold'
+                  ? 'bg-amber-400 text-zinc-950 font-extrabold shadow-sm shadow-amber-500/30'
                   : isToday
-                  ? 'bg-white/15 text-white font-bold ring-1 ring-amber-400/60'
+                  ? 'bg-amber-400/15 text-amber-200 font-extrabold ring-1 ring-amber-400/70'
                   : info
-                  ? 'text-zinc-100 hover:bg-white/10 font-semibold'
-                  : 'text-zinc-500 hover:bg-white/5'
+                  ? 'bg-white/[0.04] text-zinc-100 hover:bg-white/12 font-semibold'
+                  : isSunday
+                  ? 'text-rose-300/60 hover:bg-white/5'
+                  : 'text-zinc-400 hover:bg-white/5'
               }`}
               title={
                 info
-                  ? `${day} ${MONTH_LABELS_ID[viewMonth]}: ${info.active} aktif, ${info.done} selesai`
+                  ? `${day} ${MONTH_LABELS_ID[viewMonth]}: ${info.items.length} jadwal (${info.active} aktif, ${info.done} selesai)`
                   : undefined
               }
             >
-              <span className="text-[10px] leading-none">{day}</span>
-              {info && (
-                <span className="flex items-center gap-0.5 mt-0.5">
-                  {info.active > 0 && <span className="w-1.5 h-1.5 rounded-full bg-sky-400" />}
-                  {info.done > 0 && <span className="w-1.5 h-1.5 rounded-full bg-orange-400" />}
+              <span className="text-[10.5px] leading-none">{day}</span>
+              {dots.length > 0 && (
+                <span className="flex items-center justify-center flex-wrap gap-[2px] max-w-full px-0.5">
+                  {dots.map((it, di) => (
+                    <span
+                      key={di}
+                      className={`w-[4.5px] h-[4.5px] rounded-full ${
+                        it.isDone
+                          ? isSelected
+                            ? 'bg-orange-700'
+                            : 'bg-orange-400'
+                          : isSelected
+                          ? 'bg-blue-700'
+                          : 'bg-sky-400'
+                      }`}
+                    />
+                  ))}
+                  {extraCount > 0 && (
+                    <span className="text-[7px] font-black leading-none">+{extraCount}</span>
+                  )}
                 </span>
               )}
             </button>
@@ -266,26 +401,26 @@ const ActivityCalendarWidget = memo(function ActivityCalendarWidget({ lang, onJu
       </div>
 
       {/* Legend */}
-      <div className="flex items-center justify-center gap-3 pt-0.5 border-t border-white/[0.05] text-[9.5px] text-zinc-400">
-        <span className="inline-flex items-center gap-1">
-          <span className="w-1.5 h-1.5 rounded-full bg-sky-400" />
+      <div className="flex items-center justify-center gap-3.5 pt-1.5 border-t border-white/[0.06] text-[9.5px] text-zinc-400">
+        <span className="inline-flex items-center gap-1.5">
+          <span className="w-2 h-2 rounded-full bg-sky-400" />
           <span>{lang === 'en' ? 'Active' : 'Aktif'}</span>
         </span>
-        <span className="inline-flex items-center gap-1">
-          <span className="w-1.5 h-1.5 rounded-full bg-orange-400" />
+        <span className="inline-flex items-center gap-1.5">
+          <span className="w-2 h-2 rounded-full bg-orange-400" />
           <span>{lang === 'en' ? 'Done' : 'Selesai'}</span>
         </span>
       </div>
 
       {/* Selected Day Schedule Peek */}
       {selectedItems.length > 0 && (
-        <div className="pt-1.5 border-t border-white/[0.06] space-y-1 max-h-28 overflow-y-auto">
+        <div className="pt-1.5 border-t border-white/[0.06] space-y-1 max-h-32 overflow-y-auto">
           {selectedItems.map((it, i) => (
             <button
               key={i}
               type="button"
               onClick={onJumpToProduction}
-              className="w-full text-left px-2 py-1 rounded-lg bg-white/[0.04] hover:bg-white/[0.09] flex items-center gap-1.5 transition-colors"
+              className="w-full text-left px-2 py-1.5 rounded-lg bg-black/25 hover:bg-black/40 border border-white/[0.05] flex items-center gap-2 transition-colors"
             >
               <span
                 className={`w-1.5 h-1.5 rounded-full shrink-0 ${it.isDone ? 'bg-orange-400' : 'bg-sky-400'}`}
@@ -319,6 +454,7 @@ const RightRail = memo(function RightRail({
   settings,
 }) {
   const { lang, t } = useLanguage();
+  const [todaySchedules, setTodaySchedules] = useState([]);
   const [note, setNote] = useState(() => {
     try {
       return localStorage.getItem('rwc_quick_note') || '';
@@ -443,14 +579,20 @@ const RightRail = memo(function RightRail({
           )}
         </div>
 
-        {/* Live Clock Widget */}
-        <LiveClockWidget collapsed={collapsed} lang={lang} />
+        {/* Live Clock + Today's Schedule Countdown Widget */}
+        <LiveClockWidget
+          collapsed={collapsed}
+          lang={lang}
+          todaySchedules={todaySchedules}
+          onJumpToProduction={() => onSelectTab?.('production')}
+        />
 
-        {/* SFRD Activity Calendar (Blue = Active, Orange = Done) */}
+        {/* SFRD Activity Calendar (Exact per-schedule dots: Blue = Active, Orange = Done) */}
         {!collapsed && (
           <ActivityCalendarWidget
             lang={lang}
             onJumpToProduction={() => onSelectTab?.('production')}
+            onTodaySchedulesChange={setTodaySchedules}
           />
         )}
 

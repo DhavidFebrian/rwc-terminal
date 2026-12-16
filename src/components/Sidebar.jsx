@@ -85,7 +85,7 @@ const Sidebar = memo(function Sidebar({ activeTab, onSelectTab, collapsed, onTog
     <aside
       style={{ width: collapsed ? 68 : width }}
       className={`rwc-sidebar relative bg-[#0E1118] border-r border-white/[0.06] flex flex-col justify-between shrink-0 ${
-        resizing ? 'select-none' : 'transition-[width] duration-150'
+        resizing ? 'select-none' : ''
       }`}
     >
       <div className="flex-1 overflow-y-auto p-3 space-y-4">
@@ -116,34 +116,73 @@ const Sidebar = memo(function Sidebar({ activeTab, onSelectTab, collapsed, onTog
               const active = activeTab === item.id;
               const label = t(item.labelKey);
               const subtitle = t(item.subtitleKey);
+              const isAbsensi = item.id === 'absensi';
               return (
-                <button
+                <div
                   key={item.id}
-                  onClick={() => onSelectTab(item.id)}
-                  title={collapsed ? label : undefined}
-                  className={`rwc-nav-item w-full flex items-center gap-3 px-2.5 py-2 rounded-xl text-left transition-all relative group ${
-                    active
-                      ? 'rwc-nav-active bg-amber-400/12 text-amber-300 border border-amber-400/25 shadow-sm shadow-amber-500/5'
-                      : 'text-zinc-400 hover:text-zinc-100 hover:bg-white/[0.04] border border-transparent'
-                  }`}
+                  draggable={isAbsensi}
+                  onDragEnd={(e) => {
+                    if (!isAbsensi) return;
+                    // If user drags Absensi item outside the sidebar (>80px away), pop out a new window!
+                    const rect = e.currentTarget.getBoundingClientRect();
+                    if (
+                      e.clientX > rect.right + 70 ||
+                      e.clientX < rect.left - 70 ||
+                      e.clientY < rect.top - 70 ||
+                      e.clientY > rect.bottom + 70 ||
+                      (e.clientX === 0 && e.clientY === 0)
+                    ) {
+                      window.rwcApi?.openDetachedWindow?.('absensi');
+                    }
+                  }}
+                  className="relative group"
                 >
-                  {active && (
-                    <span className="rwc-nav-indicator absolute left-0 top-2 bottom-2 w-1 rounded-r-full bg-amber-400" />
-                  )}
-                  <Icon
-                    className={`w-[17px] h-[17px] shrink-0 ${
-                      active ? 'text-amber-400' : 'text-zinc-400 group-hover:text-zinc-200'
+                  <button
+                    onClick={() => onSelectTab(item.id)}
+                    title={
+                      collapsed
+                        ? label
+                        : isAbsensi
+                        ? 'Klik untuk buka, atau seret keluar / klik icon pop-out untuk window baru (monitor lain)'
+                        : undefined
+                    }
+                    className={`rwc-nav-item w-full flex items-center gap-3 px-2.5 py-2 rounded-xl text-left transition-all relative ${
+                      active
+                        ? 'rwc-nav-active bg-amber-400/12 text-amber-300 border border-amber-400/25 shadow-sm shadow-amber-500/5'
+                        : 'text-zinc-400 hover:text-zinc-100 hover:bg-white/[0.04] border border-transparent'
                     }`}
-                  />
-                  {!collapsed && (
-                    <div className="min-w-0">
-                      <div className={`text-[12.5px] font-semibold leading-tight truncate ${active ? 'text-white' : ''}`}>
-                        {label}
+                  >
+                    {active && (
+                      <span className="rwc-nav-indicator absolute left-0 top-2 bottom-2 w-1 rounded-r-full bg-amber-400" />
+                    )}
+                    <Icon
+                      className={`w-[17px] h-[17px] shrink-0 ${
+                        active ? 'text-amber-400' : 'text-zinc-400 group-hover:text-zinc-200'
+                      }`}
+                    />
+                    {!collapsed && (
+                      <div className="min-w-0 flex-1 pr-5">
+                        <div className={`text-[12.5px] font-semibold leading-tight truncate ${active ? 'text-white' : ''}`}>
+                          {label}
+                        </div>
+                        <div className="text-[10.5px] text-zinc-500 truncate mt-0.5">{subtitle}</div>
                       </div>
-                      <div className="text-[10.5px] text-zinc-500 truncate mt-0.5">{subtitle}</div>
-                    </div>
+                    )}
+                  </button>
+                  {isAbsensi && !collapsed && (
+                    <button
+                      type="button"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        window.rwcApi?.openDetachedWindow?.('absensi');
+                      }}
+                      title="Buka Absensi di Window Baru (bisa geser ke monitor lain)"
+                      className="absolute right-2 top-1/2 -translate-y-1/2 p-1 rounded-lg text-zinc-400 hover:text-amber-300 hover:bg-white/10 opacity-75 group-hover:opacity-100 transition-all"
+                    >
+                      <ExternalLink className="w-3.5 h-3.5" />
+                    </button>
                   )}
-                </button>
+                </div>
               );
             })}
           </div>

@@ -166,28 +166,123 @@ app.on('window-all-closed', () => {
   if (process.platform !== 'darwin') app.quit();
 });
 
-// --- Window Controls ---
-ipcMain.handle('window:minimize', () => mainWindow?.minimize());
-ipcMain.handle('window:maximize', () => {
-  if (!mainWindow) return false;
-  if (mainWindow.isMaximized()) {
-    mainWindow.unmaximize();
+// --- Window Controls (sender-aware so detached pop-out windows work independently!) ---
+ipcMain.handle('window:minimize', (event) => {
+  const win = BrowserWindow.fromWebContents(event.sender) || mainWindow;
+  win?.minimize();
+});
+ipcMain.handle('window:maximize', (event) => {
+  const win = BrowserWindow.fromWebContents(event.sender) || mainWindow;
+  if (!win) return false;
+  if (win.isMaximized()) {
+    win.unmaximize();
     return false;
   } else {
-    mainWindow.maximize();
+    win.maximize();
     return true;
   }
 });
-ipcMain.handle('window:close', () => mainWindow?.close());
-ipcMain.handle('window:isMaximized', () => mainWindow?.isMaximized() || false);
-ipcMain.handle('window:getZoom', () => mainWindow?.webContents.getZoomFactor() || 1.0);
-ipcMain.handle('window:setZoom', (_, factor) => {
-  if (!mainWindow) return 1.0;
+ipcMain.handle('window:close', (event) => {
+  const win = BrowserWindow.fromWebContents(event.sender) || mainWindow;
+  win?.close();
+});
+ipcMain.handle('window:isMaximized', (event) => {
+  const win = BrowserWindow.fromWebContents(event.sender) || mainWindow;
+  return win?.isMaximized() || false;
+});
+ipcMain.handle('window:getZoom', (event) => {
+  const win = BrowserWindow.fromWebContents(event.sender) || mainWindow;
+  return win?.webContents.getZoomFactor() || 1.0;
+});
+ipcMain.handle('window:setZoom', (event, factor) => {
+  const win = BrowserWindow.fromWebContents(event.sender) || mainWindow;
+  if (!win) return 1.0;
   const clamped = Math.round(Math.min(1.6, Math.max(0.6, Number(factor) || 1.0)) * 10) / 10;
-  mainWindow.webContents.setZoomFactor(clamped);
-  saveSettings({ zoomFactor: clamped });
-  mainWindow.webContents.send('window:zoomChanged', clamped);
+  win.webContents.setZoomFactor(clamped);
+  if (win === mainWindow) saveSettings({ zoomFactor: clamped });
+  win.webContents.send('window:zoomChanged', clamped);
   return clamped;
+});
+
+// Open a detached independent window (e.g. Absensi Rapat for dragging to another monitor)
+const detachedWindows = new Map();
+ipcMain.handle('window:openDetached', async (_, route = 'absensi') => {
+  const cleanRoute = String(route || 'absensi').replace(/[^a-z0-9_-]/gi, '');
+  const existing = detachedWindows.get(cleanRoute);
+  if (existing && !existing.isDestroyed()) {
+    if (existing.isMinimized()) existing.restore();
+    existing.focus();
+    return { ok: true, focusedExisting: true };
+  }
+
+  const settings = loadSettings();
+  const THEME_WINDOW_BG = {
+    'obsidian-gold': '#080A0F',
+    'editorial-ivory': '#F6F3EC',
+    'cyber-terminal': '#04070B',
+    'neo-brutal': '#FFFDF5',
+    'aurora-glass': '#060A18',
+  };
+
+  const childWin = new BrowserWindow({
+    width: 1080,
+    height: 760,
+    minWidth: 720,
+    minHeight: 520,
+    frame: false,
+    show: false,
+    backgroundColor: THEME_WINDOW_BG[settings.theme] || '#0B0D12',
+    icon: path.join(__dirname, '..', 'assets', 'icon.ico'),
+    webPreferences: {
+      preload: path.join(__dirname, 'preload.cjs'),
+      contextIsolation: true,
+      nodeIntegration: false,
+      sandbox: false,
+    },
+  });
+
+  detachedWindows.set(cleanRoute, childWin);
+  childWin.on('closed', () => detachedWindows.delete(cleanRoute));
+  childWin.once('ready-to-show', () => {
+    childWin.show();
+    childWin.focus();
+  });
+
+  childWin.on('maximize', () => childWin.webContents.send('window:maximizeChanged', true));
+  childWin.on('unmaximize', () => childWin.webContents.send('window:maximizeChanged', false));
+
+  // Enable Ctrl + / - / 0 zoom shortcuts inside detached window too
+  childWin.webContents.on('before-input-event', (event, input) => {
+    if (input.type !== 'keyDown' || !(input.control || input.meta) || input.alt) return;
+    const key = input.key;
+    const code = input.code;
+    const applyChildZoom = (nextFactor) => {
+      const clamped = Math.round(Math.min(1.6, Math.max(0.6, nextFactor)) * 10) / 10;
+      childWin.webContents.setZoomFactor(clamped);
+      childWin.webContents.send('window:zoomChanged', clamped);
+    };
+    if (key === '+' || key === '=' || code === 'Equal' || code === 'NumpadAdd') {
+      event.preventDefault();
+      applyChildZoom(childWin.webContents.getZoomFactor() + 0.1);
+    } else if (key === '-' || key === '_' || code === 'Minus' || code === 'NumpadSubtract') {
+      event.preventDefault();
+      applyChildZoom(childWin.webContents.getZoomFactor() - 0.1);
+    } else if (key === '0' || code === 'Digit0' || code === 'Numpad0') {
+      event.preventDefault();
+      applyChildZoom(1.0);
+    }
+  });
+
+  const devUrl = process.env.VITE_DEV_SERVER_URL;
+  if (devUrl) {
+    await childWin.loadURL(`${devUrl}#/detached/${cleanRoute}`);
+  } else {
+    await childWin.loadFile(path.join(__dirname, '..', 'dist', 'index.html'), {
+      hash: `/detached/${cleanRoute}`,
+    });
+  }
+
+  return { ok: true };
 });
 
 // --- Settings ---
@@ -776,7 +871,8 @@ ipcMain.handle('sheets:getWeeklyMeeting', async (_, arg) => {
   try {
     const sheetName = typeof arg === 'string' ? arg : arg?.sheetName;
     const force = typeof arg === 'object' ? Boolean(arg?.force) : false;
-    return await sheetsService.getWeeklyMeeting(sheetName, force);
+    const fast = typeof arg === 'object' ? Boolean(arg?.fast) : false;
+    return await sheetsService.getWeeklyMeeting(sheetName, force, fast);
   } catch (err) {
     return { ok: false, error: err.message };
   }

@@ -1,0 +1,14 @@
+{
+  "camera_index": 0,
+  "width": 1280,
+  "height": 720,
+  "fps": 30,
+  "mirror": true,
+  "virtual_cam": false,
+  "gesture_hold_seconds": 0.55,
+  "cooldown_seconds": 2.5,
+  "crow_count": 75,
+  "feather_count": 55,
+  "smoke_count": 28,
+  "show_hud": true
+}
