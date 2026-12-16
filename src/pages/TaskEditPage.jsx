@@ -279,15 +279,38 @@ export default function TaskEditPage({
   const [tab, setTab] = useState('ig'); // 'ig' | 'done' | 'video' | 'pasca'
   const [scope, setScope] = useState('month'); // 'week' | 'month'
   const [videoStatus, setVideoStatus] = useState('pending'); // 'pending' | 'done' | 'all'
+  const [videoScope, setVideoScope] = useState('all_months'); // 'all_months' | 'month'
   const [pascaFilter, setPascaFilter] = useState('Semua');
   const [query, setQuery] = useState('');
 
   const [meetingListings, setMeetingListings] = useState(() => meetingSheetCache.get(getCurrentSheetName()) || []);
   const [schedules, setSchedules] = useState(() => schedulesSheetCache.get(getCurrentSheetName()) || []);
+  const [allMonthsSchedules, setAllMonthsSchedules] = useState(() => schedulesSheetCache.get('ALL_MONTHS_SCHEDULES') || []);
   const [portalMap, setPortalMap] = useState(() => getPortalSnapshot());
   const fetchedIdsRef = useRef(new Set(Array.from(portalCardCache.keys())));
   const [loading, setLoading] = useState(() => !meetingSheetCache.has(getCurrentSheetName()));
   const [busyKey, setBusyKey] = useState('');
+
+  const loadAllMonthsSchedules = useCallback(
+    async (force = false) => {
+      if (!force && schedulesSheetCache.has('ALL_MONTHS_SCHEDULES')) {
+        setAllMonthsSchedules(schedulesSheetCache.get('ALL_MONTHS_SCHEDULES') || []);
+      }
+      const allLabels = monthOptions.map((m) => m.label);
+      const sAll = await Promise.all(
+        allLabels.map((lbl) =>
+          window.rwcApi
+            .getSchedules({ sheetName: lbl, force })
+            .then((r) => (r.ok ? (r.schedules || []).map((x) => ({ ...x, _sheetName: lbl })) : []))
+            .catch(() => [])
+        )
+      );
+      const mergedS = sAll.flat();
+      schedulesSheetCache.set('ALL_MONTHS_SCHEDULES', mergedS);
+      setAllMonthsSchedules(mergedS);
+    },
+    [monthOptions]
+  );
 
   const loadData = useCallback(
     async ({ silent = false, force = false } = {}) => {
@@ -298,36 +321,6 @@ export default function TaskEditPage({
         setLoading(false);
       } else if (!silent) {
         setLoading(true);
-      }
-
-      if (sheetName === 'ALL_MONTHS') {
-        const allLabels = monthOptions.map((m) => m.label);
-        const [mAll, sAll] = await Promise.all([
-          Promise.all(
-            allLabels.map((lbl) =>
-              window.rwcApi
-                .getWeeklyMeeting({ sheetName: lbl, force })
-                .then((r) => (r.ok ? (r.listings || []).map((x) => ({ ...x, _sheetName: lbl })) : []))
-                .catch(() => [])
-            )
-          ),
-          Promise.all(
-            allLabels.map((lbl) =>
-              window.rwcApi
-                .getSchedules({ sheetName: lbl, force })
-                .then((r) => (r.ok ? (r.schedules || []).map((x) => ({ ...x, _sheetName: lbl })) : []))
-                .catch(() => [])
-            )
-          ),
-        ]);
-        const mergedM = mAll.flat();
-        const mergedS = sAll.flat();
-        meetingSheetCache.set('ALL_MONTHS', mergedM);
-        schedulesSheetCache.set('ALL_MONTHS', mergedS);
-        setMeetingListings(mergedM);
-        setSchedules(mergedS);
-        setLoading(false);
-        return;
       }
 
       const [mRes, sRes] = await Promise.all([
@@ -344,10 +337,19 @@ export default function TaskEditPage({
         schedulesSheetCache.set(sheetName, list);
         setSchedules(list);
       }
+      if (tab === 'video' && videoScope === 'all_months') {
+        loadAllMonthsSchedules(force);
+      }
       setLoading(false);
     },
-    [sheetName, monthOptions]
+    [sheetName, tab, videoScope, loadAllMonthsSchedules]
   );
+
+  useEffect(() => {
+    if (tab === 'video' && videoScope === 'all_months') {
+      loadAllMonthsSchedules(false);
+    }
+  }, [tab, videoScope, loadAllMonthsSchedules]);
 
   useEffect(() => {
     loadData({ silent: false, force: false });
@@ -395,9 +397,10 @@ export default function TaskEditPage({
     return Array.from(map.values()).sort((a, b) => a.sortKey.localeCompare(b.sortKey));
   }, [activeIgList]);
 
-  // Tab 3: Edit Video (exact SFRD Content -> Edit Video logic: type starts with "done" && contains "video")
+  // Tab 3: Edit Video (exact SFRD Content -> Edit Video logic, supports Semua Bulan by default!)
+  const videoSourceSchedules = videoScope === 'all_months' ? allMonthsSchedules : schedules;
   const allVideoTasks = useMemo(() => {
-    return schedules.filter((s) => {
+    return videoSourceSchedules.filter((s) => {
       const typeLow = String(s.type || '').toLowerCase().trim();
       const statusLow = String(s.status || '').toLowerCase().trim();
       if (!typeLow.includes('done')) return false;
@@ -408,7 +411,7 @@ export default function TaskEditPage({
       }
       return true;
     });
-  }, [schedules, query]);
+  }, [videoSourceSchedules, query]);
 
   const videoPendingCount = useMemo(
     () => allVideoTasks.filter((s) => String(s.status || '').toLowerCase().trim() !== 'done').length,
@@ -514,7 +517,7 @@ export default function TaskEditPage({
       const nextStatus = isCurrentlyDone ? 'Pending' : 'DONE';
       setBusyKey(`pasca-${item.no}-${targetSheet}`);
 
-      // 0ms optimistic update
+      // 0ms optimistic update on both per-month and all-months lists
       setSchedules((prev) => {
         const next = prev.map((s) =>
           s.no === item.no && s.idListing === item.idListing && (s._sheetName || targetSheet) === targetSheet
@@ -522,6 +525,15 @@ export default function TaskEditPage({
             : s
         );
         schedulesSheetCache.set(sheetName, next);
+        return next;
+      });
+      setAllMonthsSchedules((prev) => {
+        const next = prev.map((s) =>
+          s.no === item.no && s.idListing === item.idListing && (s._sheetName || targetSheet) === targetSheet
+            ? { ...s, status: nextStatus }
+            : s
+        );
+        schedulesSheetCache.set('ALL_MONTHS_SCHEDULES', next);
         return next;
       });
 
@@ -584,9 +596,6 @@ export default function TaskEditPage({
             onChange={(e) => setSheetName(e.target.value)}
             className="h-9 px-3 rounded-xl bg-[#12151E] border border-white/10 text-xs text-white outline-none focus:border-amber-400/50"
           >
-            <option value="ALL_MONTHS" className="bg-[#12151E] font-bold">
-              SEMUA BULAN ({currentYear})
-            </option>
             {monthOptions.map((m) => (
               <option key={m.label} value={m.label} className="bg-[#12151E]">
                 {m.label}
@@ -669,23 +678,41 @@ export default function TaskEditPage({
               ))}
             </div>
           ) : tab === 'video' ? (
-            <div className="flex items-center p-0.5 rounded-lg bg-white/[0.04] border border-white/[0.07] text-[11px]">
-              {[
-                { id: 'pending', label: `Belum Selesai (${videoPendingCount})` },
-                { id: 'done', label: `Selesai (${allVideoTasks.length - videoPendingCount})` },
-                { id: 'all', label: `Semua (${allVideoTasks.length})` },
-              ].map((st) => (
-                <button
-                  key={st.id}
-                  onClick={() => setVideoStatus(st.id)}
-                  className={`px-2.5 py-1 rounded-md font-medium ${
-                    videoStatus === st.id ? 'bg-violet-500 text-white font-bold' : 'text-zinc-400 hover:text-white'
-                  }`}
-                >
-                  {st.label}
-                </button>
-              ))}
-            </div>
+            <>
+              <div className="flex items-center p-0.5 rounded-lg bg-white/[0.04] border border-white/[0.07] text-[11px]">
+                {[
+                  { id: 'all_months', label: `Semua Bulan (${currentYear})` },
+                  { id: 'month', label: sheetName },
+                ].map((sc) => (
+                  <button
+                    key={sc.id}
+                    onClick={() => setVideoScope(sc.id)}
+                    className={`px-2.5 py-1 rounded-md font-medium ${
+                      videoScope === sc.id ? 'bg-amber-400 text-zinc-950 font-bold' : 'text-zinc-400 hover:text-white'
+                    }`}
+                  >
+                    {sc.label}
+                  </button>
+                ))}
+              </div>
+              <div className="flex items-center p-0.5 rounded-lg bg-white/[0.04] border border-white/[0.07] text-[11px]">
+                {[
+                  { id: 'pending', label: `Belum Selesai (${videoPendingCount})` },
+                  { id: 'done', label: `Selesai (${allVideoTasks.length - videoPendingCount})` },
+                  { id: 'all', label: `Semua (${allVideoTasks.length})` },
+                ].map((st) => (
+                  <button
+                    key={st.id}
+                    onClick={() => setVideoStatus(st.id)}
+                    className={`px-2.5 py-1 rounded-md font-medium ${
+                      videoStatus === st.id ? 'bg-violet-500 text-white font-bold' : 'text-zinc-400 hover:text-white'
+                    }`}
+                  >
+                    {st.label}
+                  </button>
+                ))}
+              </div>
+            </>
           ) : (
             <div className="flex items-center gap-1">
               {['Semua', 'Up Foto', 'Edit Video', 'Garis Tanah'].map((f) => (
