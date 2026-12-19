@@ -31,6 +31,8 @@ import {
   meetingSheetCache,
   seedPortalCards,
   getPortalSnapshot,
+  getCardThumbUrl,
+  fetchPortalCardsInChunks,
 } from '../utils/pageCache';
 
 const KETERANGAN_PRESETS = [
@@ -145,7 +147,7 @@ const MeetingCard = memo(function MeetingCard({
       <div className="relative aspect-[3/4] bg-[#06080D] overflow-hidden flex items-center justify-center">
         {portal?.thumbnail ? (
           <img
-            src={portal.thumbnail}
+            src={getCardThumbUrl(portal.thumbnail)}
             alt={`Listing ${cleanId}`}
             loading="lazy"
             decoding="async"
@@ -500,31 +502,27 @@ export default function WeeklyMeetingPage({ addToast, settings, onJumpToUpload, 
     }
   }, [filteredListings, loading]);
 
-  // Batch-fetch portal thumbnails once per unique ID (ref-guarded — zero cascade re-renders!)
+  // Progressive parallel chunked portal thumbnail hydration (first 16 cards appear in ~300ms)
   useEffect(() => {
-    const idsToFetch = Array.from(
-      new Set(
-        filteredListings
-          .map((l) => String(l.idListing || '').replace(/\D/g, ''))
-          .filter((id) => id && !fetchedIdsRef.current.has(id))
-      )
-    );
-    if (idsToFetch.length === 0) return;
-    idsToFetch.forEach((id) => fetchedIdsRef.current.add(id));
-
     let cancelled = false;
-    window.rwcApi
-      .fetchListings({ rawListingIds: idsToFetch.join(','), pageSize: 100, pageNumber: 1 })
-      .then((res) => {
-        if (cancelled || !res.ok || !res.listings) return;
+    const ids = filteredListings
+      .map((l) => String(l.idListing || '').replace(/\D/g, ''))
+      .filter(Boolean);
+    if (ids.length === 0) return;
+
+    fetchPortalCardsInChunks(
+      ids,
+      (chunkListings) => {
         setPortalMap((prev) => {
           const next = { ...prev };
-          res.listings.forEach((p) => {
+          chunkListings.forEach((p) => {
             next[String(p.id)] = p;
           });
           return next;
         });
-      });
+      },
+      () => cancelled
+    );
     return () => {
       cancelled = true;
     };
@@ -545,7 +543,10 @@ export default function WeeklyMeetingPage({ addToast, settings, onJumpToUpload, 
     [filteredListings]
   );
   const scheduledItems = useMemo(
-    () => filteredListings.filter((i) => Boolean(String(i.jadwalPosting || '').trim())),
+    () =>
+      filteredListings
+        .filter((i) => Boolean(String(i.jadwalPosting || '').trim()))
+        .sort((a, b) => String(b.jadwalPosting || '').localeCompare(String(a.jadwalPosting || ''))),
     [filteredListings]
   );
 

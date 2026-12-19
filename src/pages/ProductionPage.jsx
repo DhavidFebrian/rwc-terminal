@@ -18,6 +18,8 @@ import {
   Flame,
   MapPin,
   User,
+  FolderOpen,
+  ImagePlus,
 } from 'lucide-react';
 import { getMonthOptions, getCurrentSheetName, formatIndoDate, detectSessionType } from '../utils/months';
 import { useAutoRefresh } from '../utils/useAutoRefresh';
@@ -26,7 +28,58 @@ import {
   schedulesSheetCache,
   seedPortalCards,
   getPortalSnapshot,
+  getCardThumbUrl,
+  fetchPortalCardsInChunks,
 } from '../utils/pageCache';
+import LocalSchedulePhotosModal, { loadLocalPreviewCached } from '../components/modals/LocalSchedulePhotosModal';
+
+const LOCAL_PHOTOS_STORAGE_KEY = 'rwc_production_local_photos_v1';
+const LOCAL_IMAGE_EXT_RE = /\.(jpe?g|png|webp|bmp|gif|heic)$/i;
+
+function getParentDirPath(filePath = '') {
+  const clean = String(filePath || '').trim().replace(/[\\/]+$/, '');
+  const idx = Math.max(clean.lastIndexOf('\\'), clean.lastIndexOf('/'));
+  return idx > 0 ? clean.slice(0, idx) : clean;
+}
+
+function loadLocalPhotosStore() {
+  try {
+    const raw = localStorage.getItem(LOCAL_PHOTOS_STORAGE_KEY);
+    const parsed = raw ? JSON.parse(raw) : {};
+    return parsed && typeof parsed === 'object' ? parsed : {};
+  } catch {
+    return {};
+  }
+}
+
+function getScheduleLocalKey(sheetName, item) {
+  return `${sheetName}::${item?.no || ''}::${String(item?.tanggal || '').slice(0, 10)}::${String(item?.namaMe || '').trim().toLowerCase()}::${String(item?.lokasi || '').trim().toLowerCase()}`;
+}
+
+function getScheduleSortKey(item) {
+  const raw = String(item?.tanggal || '').trim();
+  let dateKey = '0000-00-00';
+  const iso = raw.match(/^(\d{4})-(\d{2})-(\d{2})/);
+  if (iso) {
+    dateKey = `${iso[1]}-${iso[2]}-${iso[3]}`;
+  } else {
+    const dmy = raw.match(/^(\d{1,2})[\/\-](\d{1,2})[\/\-](\d{2,4})/);
+    if (dmy) {
+      let y = Number(dmy[3]);
+      if (y < 100) y += 2000;
+      dateKey = `${y}-${String(dmy[2]).padStart(2, '0')}-${String(dmy[1]).padStart(2, '0')}`;
+    } else if (raw) {
+      const dt = new Date(raw.replace(/\s*\([^)]*\)\s*$/, ''));
+      if (!Number.isNaN(dt.getTime())) {
+        dateKey = `${dt.getFullYear()}-${String(dt.getMonth() + 1).padStart(2, '0')}-${String(dt.getDate()).padStart(2, '0')}`;
+      }
+    }
+  }
+  const jamMatch = String(item?.jam || '').match(/(\d{1,2})[:.](\d{2})/);
+  const timeKey = jamMatch ? `${jamMatch[1].padStart(2, '0')}:${jamMatch[2]}` : '00:00';
+  const noKey = String(Number(item?.no) || 0).padStart(5, '0');
+  return `${dateKey}T${timeKey}#${noKey}`;
+}
 
 const EMPTY_SCHEDULE = {
   idListing: '',
@@ -46,8 +99,12 @@ function isTypeDone(item) {
 const ProductionCard = memo(function ProductionCard({
   item,
   portal,
+  localData,
+  localCoverUrl,
   busyToggle,
   onOpenDetail,
+  onOpenLocalPhotos,
+  onDropLocalFiles,
   onToggleTypeDone,
   onEdit,
   onDelete,
@@ -55,66 +112,149 @@ const ProductionCard = memo(function ProductionCard({
   onUpload,
   onMockup,
 }) {
+  const [isDragOver, setIsDragOver] = useState(false);
   const doneByType = isTypeDone(item);
   const session = detectSessionType(item.type);
   const cleanId = String(item.idListing || '').replace(/\D/g, '');
+  const canUseLocalPhotos = !cleanId && doneByType;
   const isHot = Boolean(portal?.isHotListing);
+  const localCount = canUseLocalPhotos && Array.isArray(localData?.files) ? localData.files.length : 0;
+  const localFolder = canUseLocalPhotos ? localData?.folderPath || '' : '';
+  const coverSrc = cleanId
+    ? portal?.thumbnail
+      ? getCardThumbUrl(portal.thumbnail)
+      : ''
+    : canUseLocalPhotos
+    ? localCoverUrl || ''
+    : '';
+
+  const handleCardClick = () => {
+    if (cleanId) {
+      onOpenDetail?.({
+        id: cleanId,
+        thumbnail: portal?.thumbnail || '',
+        agent: portal?.agent || item.namaMe,
+        area: portal?.area || item.lokasi,
+        kt: portal?.kt || '',
+        km: portal?.km || '',
+        ownership: portal?.ownership || '',
+        priceSale: portal?.priceSale || '',
+        priceRent: portal?.priceRent || '',
+        propertyTypes: portal?.propertyTypes || (item.type ? [item.type] : []),
+        isHotListing: isHot,
+      });
+    } else if (canUseLocalPhotos) {
+      onOpenLocalPhotos?.(item);
+    }
+  };
+
+  const handleDragOver = (e) => {
+    if (!canUseLocalPhotos) return;
+    e.preventDefault();
+    e.stopPropagation();
+    if (!isDragOver) setIsDragOver(true);
+  };
+
+  const handleDragLeave = (e) => {
+    if (!canUseLocalPhotos) return;
+    e.preventDefault();
+    e.stopPropagation();
+    if (!e.currentTarget.contains(e.relatedTarget)) {
+      setIsDragOver(false);
+    }
+  };
+
+  const handleDrop = (e) => {
+    if (!canUseLocalPhotos) return;
+    e.preventDefault();
+    e.stopPropagation();
+    setIsDragOver(false);
+    const dropped = Array.from(e.dataTransfer?.files || []);
+    if (dropped.length === 0) return;
+    const paths = dropped
+      .map((f) => window.rwcApi?.getPathForFile?.(f) || f.path)
+      .filter(Boolean);
+    if (paths.length > 0) {
+      onDropLocalFiles?.(item, paths);
+    }
+  };
 
   return (
     <div
-      onClick={() =>
-        cleanId &&
-        onOpenDetail?.({
-          id: cleanId,
-          thumbnail: portal?.thumbnail || '',
-          agent: portal?.agent || item.namaMe,
-          area: portal?.area || item.lokasi,
-          kt: portal?.kt || '',
-          km: portal?.km || '',
-          ownership: portal?.ownership || '',
-          priceSale: portal?.priceSale || '',
-          priceRent: portal?.priceRent || '',
-          propertyTypes: portal?.propertyTypes || (item.type ? [item.type] : []),
-          isHotListing: isHot,
-        })
-      }
+      onClick={handleCardClick}
+      onDragOver={handleDragOver}
+      onDragLeave={handleDragLeave}
+      onDrop={handleDrop}
       onMouseEnter={() => cleanId && window.rwcApi?.prefetchDetail?.(cleanId)}
-      className={`listing-card-perf surface-card rounded-2xl border overflow-hidden transition-colors ${
-        cleanId ? 'cursor-pointer' : ''
+      className={`listing-card-perf surface-card rounded-2xl border overflow-hidden transition-all ${
+        cleanId || canUseLocalPhotos ? 'cursor-pointer' : ''
       } ${
-        doneByType
+        isDragOver
+          ? 'border-2 border-dashed border-amber-400 ring-2 ring-amber-400/40 scale-[1.015]'
+          : doneByType
           ? 'border-emerald-500/35 hover:border-amber-400/45'
           : 'border-white/[0.08] hover:border-amber-400/50'
       }`}
     >
       <div className="relative aspect-[3/4] bg-[#06080D] overflow-hidden flex items-center justify-center">
-        {portal?.thumbnail ? (
+        {coverSrc ? (
           <img
-            src={portal.thumbnail}
+            src={coverSrc}
             alt=""
             loading="lazy"
             decoding="async"
             className="w-full h-full object-cover"
           />
         ) : (
-          <div className="w-full h-full flex flex-col items-center justify-center text-zinc-600 text-xs gap-1.5 px-4 text-center">
-            <CalendarClock className="w-8 h-8 opacity-40" />
-            <span className="font-semibold text-zinc-400">{item.lokasi || `#${cleanId || '-'}`}</span>
+          <div className="w-full h-full flex flex-col items-center justify-center text-zinc-600 text-xs gap-2 px-4 text-center">
+            {canUseLocalPhotos ? (
+              <div className="w-full max-w-[200px] py-4 px-3 rounded-xl border border-dashed border-amber-400/35 bg-amber-400/[0.04] flex flex-col items-center gap-1.5">
+                <ImagePlus className="w-7 h-7 text-amber-400/80" />
+                <span className="font-bold text-zinc-200 text-[11px]">Drag & Drop Foto / Folder</span>
+                <span className="text-[10px] text-zinc-400 leading-tight">
+                  Lepas di card ini atau klik untuk atur urutan
+                </span>
+              </div>
+            ) : (
+              <>
+                <CalendarClock className="w-8 h-8 opacity-40" />
+                <span className="font-semibold text-zinc-400">{item.lokasi || `#${cleanId || '-'}`}</span>
+              </>
+            )}
+          </div>
+        )}
+
+        {/* Active Drag-Over Drop Overlay (DONE schedules without ID only) */}
+        {isDragOver && canUseLocalPhotos && (
+          <div className="absolute inset-0 z-30 bg-black/80 backdrop-blur-[2px] flex flex-col items-center justify-center gap-2 p-4 text-center pointer-events-none">
+            <UploadCloud className="w-9 h-9 text-amber-400 animate-bounce" />
+            <span className="text-xs font-extrabold text-amber-300">Lepas Foto / Folder di Sini</span>
+            <span className="text-[10px] text-zinc-300">Otomatis tersimpan ke jadwal ini</span>
           </div>
         )}
 
         <div className="absolute inset-x-0 bottom-0 h-2/3 bg-gradient-to-t from-black/95 via-black/70 to-transparent pointer-events-none" />
 
-        {/* Top Left: ID + HOT + Type Done Toggle */}
+        {/* Top Left: ID / Lokal Badge + HOT + Type Done Toggle */}
         <div
           className="absolute top-2.5 left-2.5 flex flex-wrap items-center gap-1 z-10 max-w-[68%]"
           onClick={(e) => e.stopPropagation()}
         >
-          {cleanId && (
+          {cleanId ? (
             <span className="px-2 py-0.5 rounded-md bg-black/80 text-xs font-mono font-bold text-amber-300 border border-white/10">
               #{cleanId}
             </span>
-          )}
+          ) : canUseLocalPhotos ? (
+            <button
+              type="button"
+              onClick={() => onOpenLocalPhotos?.(item)}
+              className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-sky-500/85 hover:bg-sky-400 text-zinc-950 text-[10px] font-extrabold border border-sky-300/40"
+              title="Kelola foto lokal sebelum ID Listing diinput"
+            >
+              <FolderOpen className="w-3 h-3" />
+              <span>{localCount > 0 ? `Lokal (${localCount})` : 'Belum ID'}</span>
+            </button>
+          ) : null}
           {isHot && (
             <span className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-md bg-gradient-to-r from-orange-500 to-rose-500 text-white text-[9px] font-black uppercase">
               <Flame className="w-2.5 h-2.5 fill-white" /> HOT
@@ -189,7 +329,7 @@ const ProductionCard = memo(function ProductionCard({
             <span>🎬 {item.staff || '-'}</span>
           </div>
 
-          {cleanId && (
+          {cleanId ? (
             <div
               className="pt-2 border-t border-white/15 grid grid-cols-3 gap-1.5"
               onClick={(e) => e.stopPropagation()}
@@ -213,7 +353,22 @@ const ProductionCard = memo(function ProductionCard({
                 <Instagram className="w-3 h-3" /> Mockup
               </button>
             </div>
-          )}
+          ) : localFolder ? (
+            <div
+              className="pt-2 border-t border-white/15 flex items-center gap-1.5"
+              onClick={(e) => e.stopPropagation()}
+            >
+              <button
+                type="button"
+                onClick={() => window.rwcApi?.openPath?.(localFolder)}
+                className="flex-1 min-w-0 flex items-center gap-1.5 px-2 py-1 rounded-lg bg-black/75 hover:bg-black/90 border border-white/15 text-[10px] font-mono text-sky-300 truncate text-left"
+                title={`Buka folder lokal: ${localFolder}`}
+              >
+                <FolderOpen className="w-3 h-3 shrink-0 text-amber-400" />
+                <span className="truncate">{localFolder}</span>
+              </button>
+            </div>
+          ) : null}
         </div>
       </div>
     </div>
@@ -234,6 +389,9 @@ export default function ProductionPage({ addToast, settings, onJumpToUpload, onJ
   const [busyKey, setBusyKey] = useState('');
 
   const [scheduleModal, setScheduleModal] = useState(null);
+  const [localPhotosMap, setLocalPhotosMap] = useState(() => loadLocalPhotosStore());
+  const [localCoverMap, setLocalCoverMap] = useState({});
+  const [localPhotosModalItem, setLocalPhotosModalItem] = useState(null);
   const [lookingUp, setLookingUp] = useState(false);
 
   const loadData = useCallback(
@@ -265,31 +423,30 @@ export default function ProductionPage({ addToast, settings, onJumpToUpload, onJ
   // Silent auto-refresh every 60s
   useAutoRefresh(() => loadData(true), 60000, true);
 
-  // Batch-fetch portal thumbnails once per ID
+  // Progressive parallel chunked portal thumbnail hydration
   useEffect(() => {
-    const missing = Array.from(
-      new Set(
-        schedules
-          .map((s) => String(s.idListing || '').replace(/\D/g, ''))
-          .filter((id) => id && !fetchedIdsRef.current.has(id))
-      )
-    );
-    if (missing.length === 0) return;
-    missing.forEach((id) => fetchedIdsRef.current.add(id));
+    let cancelled = false;
+    const ids = schedules
+      .map((s) => String(s.idListing || '').replace(/\D/g, ''))
+      .filter(Boolean);
+    if (ids.length === 0) return;
 
-    window.rwcApi
-      .fetchListings({ rawListingIds: missing.join(','), pageSize: 100, pageNumber: 1 })
-      .then((res) => {
-        if (!res.ok || !res.listings) return;
-        seedPortalCards(res.listings);
+    fetchPortalCardsInChunks(
+      ids,
+      (chunkListings) => {
         setPortalMap((prev) => {
           const next = { ...prev };
-          res.listings.forEach((p) => {
+          chunkListings.forEach((p) => {
             next[String(p.id)] = p;
           });
           return next;
         });
-      });
+      },
+      () => cancelled
+    );
+    return () => {
+      cancelled = true;
+    };
   }, [schedules]);
 
   const handleAutoFillFromPortal = async (idListing) => {
@@ -459,23 +616,128 @@ export default function ProductionPage({ addToast, settings, onJumpToUpload, onJ
     )
   ).sort();
 
-  const filteredSchedules = schedules.filter((s) => {
-    const done = isTypeDone(s);
-    if (statusFilter === 'DONE' && !done) return false;
-    if (statusFilter === 'AKTIF' && done) return false;
-    if (staffFilter !== 'ALL' && !String(s.staff || '').toLowerCase().includes(staffFilter.toLowerCase())) {
-      return false;
-    }
-    if (!query.trim()) return true;
-    const q = query.toLowerCase();
-    return `${s.idListing} ${s.namaMe} ${s.lokasi} ${s.staff} ${s.type} ${s.tanggal}`.toLowerCase().includes(q);
-  });
+  // Hydrate cover photo previews for un-IDed schedules that have saved local photos
+  useEffect(() => {
+    let active = true;
+    const needed = [];
+    schedules.forEach((s) => {
+      const cleanId = String(s.idListing || '').replace(/\D/g, '');
+      if (cleanId) return; // Already has ID -> follows website photo
+      const key = getScheduleLocalKey(sheetName, s);
+      const firstFile = localPhotosMap[key]?.files?.[0];
+      if (firstFile && !localCoverMap[firstFile]) {
+        needed.push(firstFile);
+      }
+    });
+    if (needed.length === 0) return;
+
+    Promise.all(
+      Array.from(new Set(needed)).map(async (fp) => [fp, await loadLocalPreviewCached(fp)])
+    ).then((entries) => {
+      if (!active) return;
+      setLocalCoverMap((prev) => {
+        const next = { ...prev };
+        entries.forEach(([fp, url]) => {
+          if (url) next[fp] = url;
+        });
+        return next;
+      });
+    });
+
+    return () => {
+      active = false;
+    };
+  }, [schedules, sheetName, localPhotosMap]);
+
+  const handleSaveLocalPhotos = useCallback((key, data) => {
+    setLocalPhotosMap((prev) => {
+      const next = { ...prev };
+      if (!data?.files?.length && !data?.folderPath) {
+        delete next[key];
+      } else {
+        next[key] = data;
+      }
+      try {
+        localStorage.setItem(LOCAL_PHOTOS_STORAGE_KEY, JSON.stringify(next));
+      } catch {
+        // ignore quota errors
+      }
+      return next;
+    });
+  }, []);
+
+  const handleDropLocalFilesOnCard = useCallback(
+    async (item, rawPaths) => {
+      if (!Array.isArray(rawPaths) || rawPaths.length === 0) return;
+      const key = getScheduleLocalKey(sheetName, item);
+      const existing = localPhotosMap[key] || { folderPath: '', files: [] };
+      const collected = [];
+      let detectedFolder = existing.folderPath || '';
+
+      for (const p of rawPaths) {
+        if (!p) continue;
+        if (LOCAL_IMAGE_EXT_RE.test(p)) {
+          collected.push(p);
+          if (!detectedFolder) detectedFolder = getParentDirPath(p);
+        } else {
+          try {
+            const res = await window.rwcApi?.scanFolderImages?.(p);
+            if (res?.ok && Array.isArray(res.files) && res.files.length > 0) {
+              detectedFolder = p;
+              res.files.forEach((f) => {
+                if (f?.path) collected.push(f.path);
+              });
+            }
+          } catch {
+            // ignore
+          }
+        }
+      }
+
+      if (collected.length === 0) {
+        addToast({
+          type: 'warning',
+          title: 'Tidak Ada Foto Ditemukan',
+          message: 'Seret file foto (JPG/PNG/WEBP) atau folder berisi foto ke card ini.',
+        });
+        return;
+      }
+
+      const mergedFiles = Array.from(new Set([...(existing.files || []), ...collected]));
+      const finalFolder = detectedFolder || (mergedFiles[0] ? getParentDirPath(mergedFiles[0]) : '');
+      handleSaveLocalPhotos(key, {
+        ...existing,
+        folderPath: finalFolder,
+        files: mergedFiles,
+      });
+      addToast({
+        type: 'success',
+        title: `${collected.length} Foto Lokal Ditambahkan`,
+        message: `${item.lokasi || 'Jadwal'} • ${finalFolder}`,
+      });
+    },
+    [sheetName, localPhotosMap, handleSaveLocalPhotos, addToast]
+  );
+
+  const filteredSchedules = schedules
+    .filter((s) => {
+      const done = isTypeDone(s);
+      if (statusFilter === 'DONE' && !done) return false;
+      if (statusFilter === 'AKTIF' && done) return false;
+      if (staffFilter !== 'ALL' && !String(s.staff || '').toLowerCase().includes(staffFilter.toLowerCase())) {
+        return false;
+      }
+      if (!query.trim()) return true;
+      const q = query.toLowerCase();
+      return `${s.idListing} ${s.namaMe} ${s.lokasi} ${s.staff} ${s.type} ${s.tanggal}`.toLowerCase().includes(q);
+    })
+    .sort((a, b) => getScheduleSortKey(b).localeCompare(getScheduleSortKey(a)));
 
   const activeSchedules = filteredSchedules.filter((s) => !isTypeDone(s));
   const doneSchedules = filteredSchedules.filter((s) => isTypeDone(s));
 
   return (
-    <div className="h-full flex flex-col overflow-hidden bg-[#080A0F]">
+    <div className="relative h-full flex flex-col overflow-hidden bg-[#080A0F]">
       {/* Header */}
       <div className="px-6 py-4 border-b border-white/[0.06] bg-[#0D1018] flex flex-wrap items-center justify-between gap-3 shrink-0">
         <div>
@@ -598,13 +860,20 @@ export default function ProductionPage({ addToast, settings, onJumpToUpload, onJ
                   <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4">
                     {sec.items.map((item, idx) => {
                       const cleanId = String(item.idListing || '').replace(/\D/g, '');
+                      const localKey = getScheduleLocalKey(sheetName, item);
+                      const localData = !cleanId ? localPhotosMap[localKey] || null : null;
+                      const firstLocalFile = localData?.files?.[0] || '';
                       return (
                         <ProductionCard
                           key={`${sec.key}-${item.no}-${item.idListing}-${idx}`}
                           item={item}
                           portal={cleanId ? portalMap[cleanId] : null}
+                          localData={localData}
+                          localCoverUrl={firstLocalFile ? localCoverMap[firstLocalFile] || '' : ''}
                           busyToggle={busyKey === `toggle-${item.no}-${item.idListing}`}
                           onOpenDetail={onOpenListingDetail}
+                          onOpenLocalPhotos={(it) => setLocalPhotosModalItem(it)}
+                          onDropLocalFiles={handleDropLocalFilesOnCard}
                           onToggleTypeDone={handleToggleTypeDone}
                           onEdit={(it) => setScheduleModal({ mode: 'edit', data: { ...it }, original: it })}
                           onDelete={handleDeleteSchedule}
@@ -620,6 +889,20 @@ export default function ProductionPage({ addToast, settings, onJumpToUpload, onJ
           </div>
         )}
       </div>
+
+      {/* Local Photos Drag & Drop Modal (for schedules without Listing ID) */}
+      {localPhotosModalItem && (
+        <LocalSchedulePhotosModal
+          item={localPhotosModalItem}
+          localData={localPhotosMap[getScheduleLocalKey(sheetName, localPhotosModalItem)] || null}
+          onSaveLocalData={(data) =>
+            handleSaveLocalPhotos(getScheduleLocalKey(sheetName, localPhotosModalItem), data)
+          }
+          onOpenEditSchedule={(it) => setScheduleModal({ mode: 'edit', data: { ...it }, original: it })}
+          onClose={() => setLocalPhotosModalItem(null)}
+          addToast={addToast}
+        />
+      )}
 
       {/* Add/Edit Schedule Modal */}
       {scheduleModal && (

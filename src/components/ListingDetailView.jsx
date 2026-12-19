@@ -1,4 +1,4 @@
-import React, { useEffect, useState, useMemo } from 'react';
+import React, { useEffect, useState, useMemo, useRef, useCallback } from 'react';
 import { createPortal } from 'react-dom';
 import {
   ArrowLeft,
@@ -32,6 +32,8 @@ import {
   User,
   Check,
   Flame,
+  Play,
+  Pause,
 } from 'lucide-react';
 import { buildSfrdInstagramCaption, findAgentContact, getAgentAvatarUrl } from '../utils/agents';
 import { useLanguage } from '../utils/i18n';
@@ -58,6 +60,23 @@ export default function ListingDetailView({
   const [detail, setDetail] = useState(null);
   const [images, setImages] = useState(() => (listingSummary?.thumbnail ? [listingSummary.thumbnail] : []));
   const [slideIdx, setSlideIdx] = useState(0);
+  const [prevSlideIdx, setPrevSlideIdx] = useState(null);
+  const [slideDir, setSlideDir] = useState('next');
+  const [slideAnimKey, setSlideAnimKey] = useState(0);
+  const [autoSlide, setAutoSlide] = useState(() => {
+    try {
+      const saved = localStorage.getItem('rwc_posts_auto_slide');
+      return saved === null ? true : saved === 'true';
+    } catch {
+      return true;
+    }
+  });
+  const [isHoveringSlide, setIsHoveringSlide] = useState(false);
+  const slideCleanupRef = useRef(null);
+  const slideIdxRef = useRef(0);
+  slideIdxRef.current = slideIdx;
+  const thumbStripRef = useRef(null);
+  const thumbRefs = useRef([]);
   const [liked, setLiked] = useState(false);
   const [bookmarked, setBookmarked] = useState(false);
   const [lightboxIdx, setLightboxIdx] = useState(null);
@@ -74,6 +93,7 @@ export default function ListingDetailView({
     let active = true;
     setLoading(true);
     setSlideIdx(0);
+    setPrevSlideIdx(null);
     if (listingSummary?.thumbnail) {
       setImages([listingSummary.thumbnail]);
     }
@@ -103,6 +123,73 @@ export default function ListingDetailView({
       active = false;
     };
   }, [listingId]);
+
+  // Smooth directional slide transition helper
+  const goToSlide = useCallback(
+    (nextIndex, forcedDir = null) => {
+      if (images.length <= 1) return;
+      const curr = slideIdxRef.current;
+      const target = ((nextIndex % images.length) + images.length) % images.length;
+      if (target === curr) return;
+      const dir = forcedDir || (target > curr ? 'next' : 'prev');
+      setPrevSlideIdx(curr);
+      setSlideDir(dir);
+      setSlideIdx(target);
+      setSlideAnimKey((k) => k + 1);
+      if (slideCleanupRef.current) clearTimeout(slideCleanupRef.current);
+      slideCleanupRef.current = setTimeout(() => {
+        setPrevSlideIdx(null);
+      }, 560);
+    },
+    [images.length]
+  );
+
+  const handleNextSlide = useCallback(() => {
+    if (images.length <= 1) return;
+    goToSlide(slideIdxRef.current + 1, 'next');
+  }, [goToSlide, images.length]);
+
+  const handlePrevSlide = useCallback(() => {
+    if (images.length <= 1) return;
+    goToSlide(slideIdxRef.current - 1, 'prev');
+  }, [goToSlide, images.length]);
+
+  const toggleAutoSlide = useCallback(() => {
+    setAutoSlide((prev) => {
+      const next = !prev;
+      try {
+        localStorage.setItem('rwc_posts_auto_slide', String(next));
+      } catch {}
+      return next;
+    });
+  }, []);
+
+  useEffect(() => {
+    return () => {
+      if (slideCleanupRef.current) clearTimeout(slideCleanupRef.current);
+    };
+  }, []);
+
+  // Auto-slide timer (pauses on hover, lightbox, or non-posts tab; resets on manual navigation)
+  const isAutoSlideRunning =
+    autoSlide && activeTab === 'posts' && images.length > 1 && lightboxIdx === null && !isHoveringSlide;
+
+  useEffect(() => {
+    if (!isAutoSlideRunning) return;
+    const timer = setTimeout(() => {
+      goToSlide(slideIdxRef.current + 1, 'next');
+    }, 3600);
+    return () => clearTimeout(timer);
+  }, [isAutoSlideRunning, slideIdx, slideAnimKey, goToSlide]);
+
+  // Smoothly keep active thumbnail centered ONLY inside the horizontal strip (never scrolls the page!)
+  useEffect(() => {
+    const strip = thumbStripRef.current;
+    const el = thumbRefs.current[slideIdx];
+    if (!strip || !el) return;
+    const targetLeft = el.offsetLeft - strip.clientWidth / 2 + el.clientWidth / 2;
+    strip.scrollTo({ left: Math.max(0, targetLeft), behavior: 'smooth' });
+  }, [slideIdx]);
 
   // Preload next 2 & previous slide images so swiping is 0ms instant
   useEffect(() => {
@@ -198,7 +285,7 @@ export default function ListingDetailView({
   return (
     <div className="h-full flex flex-col bg-[#080A0F] overflow-hidden">
       {/* Top Bar */}
-      <div className="rwc-motion-header px-6 py-3.5 bg-[#0E1119] border-b border-white/[0.07] flex flex-wrap items-center justify-between gap-3 shrink-0">
+      <div className="rwc-motion-header px-6 py-3 bg-[#0E1119] border-b border-white/[0.07] flex flex-wrap items-center justify-between gap-3 shrink-0">
         <div className="flex items-center gap-3 min-w-0">
           <button
             onClick={onBack}
@@ -276,84 +363,184 @@ export default function ListingDetailView({
       </div>
 
       {/* SFRD-style Sub-Navigation Tabs */}
-      <div className="px-6 py-2.5 bg-[#0C0F16] border-b border-white/[0.06] flex items-center gap-2 shrink-0">
+      <div className="px-6 py-2 bg-[#0C0F16] border-b border-white/[0.06] flex items-center gap-2 shrink-0">
         {[
           { id: 'posts', label: 'Posts (Detail & IG)', icon: Instagram },
           { id: 'followup', label: 'Follow Up ME', icon: MessageCircle },
           { id: 'gallery', label: `Galeri HD (${images.length})`, icon: Images },
-        ].map((t) => {
-          const Icon = t.icon;
-          const active = activeTab === t.id;
+        ].map((tabItem) => {
+          const Icon = tabItem.icon;
+          const active = activeTab === tabItem.id;
           return (
             <button
-              key={t.id}
-              onClick={() => setActiveTab(t.id)}
-              className={`inline-flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-semibold border transition-colors ${
+              key={tabItem.id}
+              onClick={() => setActiveTab(tabItem.id)}
+              className={`inline-flex items-center gap-2 px-4 py-1.5 rounded-xl text-xs font-semibold border transition-colors ${
                 active
                   ? 'bg-amber-400 text-zinc-950 border-amber-300 shadow-sm shadow-amber-500/20'
                   : 'bg-white/[0.03] text-zinc-400 hover:text-white border-white/[0.06]'
               }`}
             >
               <Icon className="w-3.5 h-3.5" />
-              <span>{t.label}</span>
+              <span>{tabItem.label}</span>
             </button>
           );
         })}
       </div>
 
       {/* Main Content */}
-      <div className="flex-1 overflow-y-auto p-6">
+      <div className="flex-1 overflow-y-auto p-5">
         {loading && images.length === 0 ? (
           <div className="py-24 flex flex-col items-center justify-center gap-3 text-zinc-400">
             <Loader2 className="w-7 h-7 animate-spin text-amber-400" />
             <span className="text-xs">Mengambil detail lengkap & galeri HD Listing #{listingId}...</span>
           </div>
         ) : activeTab === 'posts' ? (
-          <div className="max-w-[1440px] mx-auto grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
-            {/* LEFT: Enlarged SFRD-Style Instagram Posts Feed Card */}
-            <div className="rwc-motion-cover-left lg:col-span-6 flex flex-col items-center space-y-3">
-              <div className="w-full max-w-[560px] flex items-center justify-between">
+          <div className="max-w-[1440px] mx-auto grid grid-cols-1 lg:grid-cols-12 gap-5 items-stretch">
+            {/* LEFT: Spacious Classic IG Post Card (3:4 Photo + In-Frame Thumbnails above Like/Comment/Share + IG Caption) */}
+            <div className="rwc-motion-cover-left lg:col-span-6 flex flex-col items-center">
+              <div className="w-full max-w-[540px] flex items-center justify-between mb-2">
                 <span className="text-[11px] font-semibold uppercase tracking-wider text-zinc-500">
-                  Preview Foto IG • Format Asli {loading && '(memuat galeri...)'}
+                  Preview Foto IG • Rasio 3:4 {loading && '(memuat galeri...)'}
                 </span>
                 <span className="text-[10px] font-medium text-zinc-500">
                   Klik foto untuk Layar Penuh
                 </span>
               </div>
 
-              <div className="rwc-keep-dark w-full max-w-[560px] rounded-[26px] bg-[#000000] border border-white/12 shadow-2xl overflow-hidden">
+              <div className="rwc-keep-dark w-full max-w-[540px] flex-1 flex flex-col rounded-[24px] bg-[#000000] border border-white/12 shadow-2xl overflow-hidden">
                 {/* IG Header */}
-                <div className="px-4 py-3.5 flex items-center justify-between border-b border-white/[0.08]">
-                  <div className="flex items-center gap-3">
-                    <div className="w-9 h-9 rounded-full bg-gradient-to-tr from-amber-400 via-pink-500 to-purple-500 p-[2px]">
+                <div className="px-4 py-3 flex items-center justify-between border-b border-white/[0.08] shrink-0">
+                  <div className="flex items-center gap-3 min-w-0">
+                    <div className="w-9 h-9 rounded-full bg-gradient-to-tr from-amber-400 via-pink-500 to-purple-500 p-[2px] shrink-0">
                       <div className="w-full h-full rounded-full bg-black flex items-center justify-center text-[11px] font-black text-amber-400">
                         RW
                       </div>
                     </div>
-                    <div>
-                      <div className="text-[13px] font-bold text-white leading-tight">raywhitecipete</div>
-                      <div className="text-[11px] text-zinc-400">{listingSummary?.area || 'Jakarta Selatan'}</div>
+                    <div className="min-w-0">
+                      <div className="text-[13px] font-bold text-white leading-tight truncate">raywhitecipete</div>
+                      <div className="text-[11px] text-zinc-400 truncate">{listingSummary?.area || 'Jakarta Selatan'}</div>
                     </div>
                   </div>
-                  <span className="px-2.5 py-0.5 rounded-full bg-white/10 text-[11px] font-mono text-zinc-200">
-                    {images.length ? `${slideIdx + 1}/${images.length}` : '0/0'}
-                  </span>
+                  <div className="flex items-center gap-2 shrink-0">
+                    {images.length > 1 && (
+                      <button
+                        type="button"
+                        onClick={toggleAutoSlide}
+                        title={autoSlide ? 'Matikan Auto Slide Foto' : 'Aktifkan Auto Slide Foto'}
+                        className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-semibold border transition-all ${
+                          autoSlide
+                            ? 'bg-amber-400/18 text-amber-300 border-amber-400/40 shadow-sm shadow-amber-500/10'
+                            : 'bg-white/[0.06] text-zinc-400 hover:text-zinc-200 border-white/10'
+                        }`}
+                      >
+                        {autoSlide ? (
+                          <Pause className="w-3 h-3 fill-amber-300 text-amber-300" />
+                        ) : (
+                          <Play className="w-3 h-3 fill-current" />
+                        )}
+                        <span>Auto Slide</span>
+                        <span
+                          className={`w-1.5 h-1.5 rounded-full ${
+                            autoSlide
+                              ? isHoveringSlide
+                                ? 'bg-amber-300/60'
+                                : 'bg-emerald-400 animate-pulse'
+                              : 'bg-zinc-500'
+                          }`}
+                        />
+                      </button>
+                    )}
+                    <span className="px-2.5 py-0.5 rounded-full bg-white/10 text-[11px] font-mono text-zinc-200">
+                      {images.length ? `${slideIdx + 1}/${images.length}` : '0/0'}
+                    </span>
+                  </div>
                 </div>
 
-                {/* Locked 3:4 IG Photo Frame (Landscape shows black top/bottom bars, never collapses frame) */}
-                <div className="relative w-full aspect-[3/4] bg-black overflow-hidden group flex items-center justify-center">
+                {/* Locked 3:4 IG Photo Frame (Spacious, Landscape shows black top/bottom bars) */}
+                <div
+                  className="relative w-full aspect-[3/4] bg-black overflow-hidden group flex items-center justify-center shrink-0"
+                  onMouseEnter={() => setIsHoveringSlide(true)}
+                  onMouseLeave={() => setIsHoveringSlide(false)}
+                >
                   {images.length > 0 ? (
                     <>
+                      {/* Outgoing layer for smooth depth-parallax slide transition */}
+                      {prevSlideIdx !== null && images[prevSlideIdx] && (
+                        <img
+                          key={`out-${prevSlideIdx}-${slideAnimKey}`}
+                          src={images[prevSlideIdx]}
+                          alt=""
+                          decoding="async"
+                          className={`absolute inset-0 w-full h-full object-contain pointer-events-none select-none z-0 ${
+                            slideDir === 'next' ? 'rwc-slide-out-next' : 'rwc-slide-out-prev'
+                          }`}
+                        />
+                      )}
+
+                      {/* Active incoming photo */}
                       <img
+                        key={`in-${slideIdx}-${slideAnimKey}`}
                         src={images[slideIdx]}
                         alt=""
                         decoding="async"
                         onClick={() => setLightboxIdx(slideIdx)}
-                        className="w-full h-full object-contain cursor-zoom-in block"
+                        className={`relative z-10 w-full h-full object-contain cursor-zoom-in block select-none ${
+                          prevSlideIdx !== null
+                            ? slideDir === 'next'
+                              ? 'rwc-slide-in-next'
+                              : 'rwc-slide-in-prev'
+                            : ''
+                        }`}
                       />
+
+                      {/* Translucent Gradient Thumbnail Strip Overlaid Inside Bottom of 3:4 Photo */}
+                      {images.length > 1 && (
+                        <div
+                          className="absolute inset-x-0 bottom-0 z-20 pt-8 pb-2.5 px-3 bg-gradient-to-t from-black/85 via-black/45 to-transparent"
+                          onClick={(e) => e.stopPropagation()}
+                        >
+                          <div
+                            ref={thumbStripRef}
+                            className="flex gap-1.5 overflow-x-auto pb-0.5"
+                          >
+                            {images.map((url, idx) => (
+                              <button
+                                key={idx}
+                                ref={(el) => {
+                                  thumbRefs.current[idx] = el;
+                                }}
+                                onClick={() => goToSlide(idx)}
+                                className={`w-11 h-11 rounded-lg overflow-hidden shrink-0 bg-black/55 backdrop-blur-sm border-2 transition-all duration-200 flex items-center justify-center ${
+                                  idx === slideIdx
+                                    ? 'border-amber-400 opacity-100 scale-[1.04] shadow-md shadow-black/60'
+                                    : 'border-white/20 opacity-55 hover:opacity-95'
+                                }`}
+                              >
+                                <img src={url} alt="" loading="lazy" decoding="async" className="w-full h-full object-contain" />
+                              </button>
+                            ))}
+                          </div>
+                        </div>
+                      )}
+
+                      {/* Subtle progress bar when Auto Slide is active */}
+                      {autoSlide && images.length > 1 && (
+                        <div className="absolute bottom-0 left-0 right-0 h-[3px] bg-white/10 z-30 pointer-events-none overflow-hidden">
+                          {isAutoSlideRunning ? (
+                            <div
+                              key={`prog-${slideIdx}-${slideAnimKey}`}
+                              className="h-full w-full bg-gradient-to-r from-amber-400 via-yellow-300 to-amber-500 rwc-autoslide-bar"
+                            />
+                          ) : (
+                            <div className="h-full w-full bg-amber-400/35" />
+                          )}
+                        </div>
+                      )}
+
                       <button
                         onClick={() => setLightboxIdx(slideIdx)}
-                        className="absolute top-3 right-3 p-2 rounded-xl bg-black/75 text-white opacity-0 group-hover:opacity-100 transition-opacity"
+                        className="absolute top-3 right-3 z-20 p-2 rounded-xl bg-black/75 text-white opacity-0 group-hover:opacity-100 transition-opacity"
                         title="Lihat Layar Penuh"
                       >
                         <Maximize2 className="w-4 h-4" />
@@ -361,14 +548,14 @@ export default function ListingDetailView({
                       {images.length > 1 && (
                         <>
                           <button
-                            onClick={() => setSlideIdx((i) => (i > 0 ? i - 1 : images.length - 1))}
-                            className="absolute left-3 top-1/2 -translate-y-1/2 w-9 h-9 rounded-full bg-black/75 hover:bg-black/95 text-white flex items-center justify-center border border-white/15"
+                            onClick={handlePrevSlide}
+                            className="absolute left-3 top-1/2 -translate-y-1/2 z-20 w-9 h-9 rounded-full bg-black/75 hover:bg-black/95 text-white flex items-center justify-center border border-white/15 transition-transform active:scale-90"
                           >
                             <ChevronLeft className="w-5 h-5" />
                           </button>
                           <button
-                            onClick={() => setSlideIdx((i) => (i < images.length - 1 ? i + 1 : 0))}
-                            className="absolute right-3 top-1/2 -translate-y-1/2 w-9 h-9 rounded-full bg-black/75 hover:bg-black/95 text-white flex items-center justify-center border border-white/15"
+                            onClick={handleNextSlide}
+                            className="absolute right-3 top-1/2 -translate-y-1/2 z-20 w-9 h-9 rounded-full bg-black/75 hover:bg-black/95 text-white flex items-center justify-center border border-white/15 transition-transform active:scale-90"
                           >
                             <ChevronRight className="w-5 h-5" />
                           </button>
@@ -383,7 +570,7 @@ export default function ListingDetailView({
                 </div>
 
                 {/* IG Interaction Row */}
-                <div className="px-4 py-3 flex items-center justify-between text-white">
+                <div className="px-4 py-2.5 flex items-center justify-between text-white border-t border-white/[0.06] shrink-0">
                   <div className="flex items-center gap-4">
                     <button onClick={() => setLiked((v) => !v)}>
                       <Heart className={`w-5 h-5 ${liked ? 'fill-rose-500 text-rose-500' : ''}`} />
@@ -406,37 +593,20 @@ export default function ListingDetailView({
                 </div>
 
                 {/* Live Caption Snippet (Exact SFRD Format) */}
-                <div className="px-4 pb-4 text-xs text-zinc-200 leading-relaxed max-h-56 overflow-y-auto whitespace-pre-line">
+                <div className="px-4 pb-4 text-xs text-zinc-200 leading-relaxed max-h-52 overflow-y-auto whitespace-pre-line">
                   {caption}
                 </div>
               </div>
-
-              {/* Thumbnail Strip */}
-              {images.length > 1 && (
-                <div className="w-full max-w-[560px] flex gap-1.5 overflow-x-auto pb-1">
-                  {images.map((url, idx) => (
-                    <button
-                      key={idx}
-                      onClick={() => setSlideIdx(idx)}
-                      className={`w-16 h-16 rounded-lg overflow-hidden shrink-0 bg-black border-2 transition-colors flex items-center justify-center ${
-                        idx === slideIdx ? 'border-amber-400' : 'border-white/10 opacity-60 hover:opacity-100'
-                      }`}
-                    >
-                      <img src={url} alt="" loading="lazy" decoding="async" className="w-full h-full object-contain" />
-                    </button>
-                  ))}
-                </div>
-              )}
             </div>
 
-            {/* RIGHT: Full Property Details, Specs, Description & Caption Studio */}
-            <div className="rwc-motion-panel-up lg:col-span-6 space-y-5" style={{ animationDelay: '70ms' }}>
+            {/* RIGHT: Spacious Property Details, Full Description & Enlarged IG Caption Studio (Matched Height) */}
+            <div className="rwc-motion-panel-up lg:col-span-6 flex flex-col gap-4 lg:pt-[24px]" style={{ animationDelay: '70ms' }}>
               {/* Price & Spec Bento Card */}
-              <div className="p-5 rounded-2xl bg-[#10131C] border border-white/[0.07] space-y-4">
+              <div className="p-4 rounded-2xl bg-[#10131C] border border-white/[0.07] space-y-3 shrink-0">
                 <div className="flex flex-wrap items-start justify-between gap-3">
-                  <div>
-                    <h1 className="text-lg font-bold text-white leading-snug">{displayTitle}</h1>
-                    <div className="flex flex-wrap items-center gap-3 mt-1.5 text-xs text-zinc-400">
+                  <div className="min-w-0 flex-1">
+                    <h1 className="text-base font-bold text-white leading-snug">{displayTitle}</h1>
+                    <div className="flex flex-wrap items-center gap-3 mt-1 text-xs text-zinc-400">
                       {listingSummary?.area && (
                         <span className="inline-flex items-center gap-1">
                           <MapPin className="w-3.5 h-3.5 text-amber-400" />
@@ -453,9 +623,9 @@ export default function ListingDetailView({
                     </div>
                   </div>
 
-                  <div className="text-right">
+                  <div className="text-right shrink-0">
                     {displayPriceSale && (
-                      <div className="text-lg font-extrabold text-white">{displayPriceSale}</div>
+                      <div className="text-base font-extrabold text-white">{displayPriceSale}</div>
                     )}
                     {displayPriceRent && (
                       <div className="text-xs font-semibold text-amber-300 mt-0.5">Sewa: {displayPriceRent}</div>
@@ -464,7 +634,7 @@ export default function ListingDetailView({
                 </div>
 
                 {/* Specs Grid */}
-                <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-2.5 pt-2 border-t border-white/[0.06]">
+                <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-2 pt-2 border-t border-white/[0.06]">
                   {[
                     { label: 'Luas Tanah', value: detail?.luasTanah, icon: Ruler },
                     { label: 'Luas Bangunan', value: detail?.luasBangunan, icon: Home },
@@ -480,11 +650,11 @@ export default function ListingDetailView({
                       return (
                         <div
                           key={spec.label}
-                          className="p-2.5 rounded-xl bg-[#0A0C12] border border-white/[0.06] flex items-center gap-2.5"
+                          className="p-2 rounded-xl bg-[#0A0C12] border border-white/[0.06] flex items-center gap-2"
                         >
-                          <Icon className="w-4 h-4 text-amber-400 shrink-0" />
+                          <Icon className="w-3.5 h-3.5 text-amber-400 shrink-0" />
                           <div className="min-w-0">
-                            <div className="text-[10px] text-zinc-500">{spec.label}</div>
+                            <div className="text-[10px] text-zinc-500 leading-tight">{spec.label}</div>
                             <div className="text-xs font-bold text-zinc-100 truncate">{spec.value}</div>
                           </div>
                         </div>
@@ -495,7 +665,7 @@ export default function ListingDetailView({
 
               {/* Full Portal Description (All: Title + Specs + Price + Deskripsi Lengkap) */}
               {(detail?.completeDescription || detail?.fullDescription) && (
-                <div className="p-5 rounded-2xl bg-[#10131C] border border-white/[0.07] space-y-2.5">
+                <div className="p-4 rounded-2xl bg-[#10131C] border border-white/[0.07] space-y-2 shrink-0">
                   <div className="flex items-center justify-between">
                     <h3 className="text-xs font-bold uppercase tracking-wider text-zinc-400">
                       {t('fullDescPortal')}
@@ -511,15 +681,15 @@ export default function ListingDetailView({
                       <span>{t('copyBtn')}</span>
                     </button>
                   </div>
-                  <div className="text-xs text-zinc-300 leading-relaxed whitespace-pre-line max-h-72 overflow-y-auto pr-1">
+                  <div className="text-xs text-zinc-300 leading-relaxed whitespace-pre-line max-h-56 overflow-y-auto pr-1">
                     {detail.completeDescription || detail.fullDescription}
                   </div>
                 </div>
               )}
 
-              {/* Caption Editor */}
-              <div className="p-5 rounded-2xl bg-[#10131C] border border-white/[0.07] space-y-3">
-                <div className="flex items-center justify-between">
+              {/* Enlarged Instagram Caption Editor (Stretches to align cleanly with bottom of Left IG Column) */}
+              <div className="flex-1 flex flex-col p-4 rounded-2xl bg-[#10131C] border border-white/[0.07] gap-3">
+                <div className="flex items-center justify-between shrink-0">
                   <h3 className="text-xs font-bold uppercase tracking-wider text-zinc-400 flex items-center gap-1.5">
                     <Instagram className="w-3.5 h-3.5 text-pink-400" />
                     <span>{t('igCaptionTitle')}</span>
@@ -547,10 +717,10 @@ export default function ListingDetailView({
                 </div>
 
                 <textarea
-                  rows={8}
+                  rows={12}
                   value={caption}
                   onChange={(e) => setCaption(e.target.value)}
-                  className="w-full p-3.5 rounded-xl bg-[#0A0C12] border border-white/[0.08] text-xs text-zinc-200 leading-relaxed outline-none focus:border-amber-400/50"
+                  className="flex-1 min-h-[260px] w-full p-3.5 rounded-xl bg-[#0A0C12] border border-white/[0.08] text-xs text-zinc-200 leading-relaxed outline-none focus:border-amber-400/50 resize-y"
                 />
               </div>
             </div>

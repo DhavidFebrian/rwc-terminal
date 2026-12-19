@@ -437,8 +437,10 @@ class RwcService {
       }
     }
 
-    // Ensure hot IDs are loaded in parallel with first listing request
-    const hotPromise = this.ensureHotListingIds(false);
+    // Warm HOT PROPERTY IDs in background — NEVER block listing cards/thumbnails waiting for 2x300-row HOT pages
+    if (this.hotListingIds.size === 0 || Date.now() - this.hotLoadedAt >= 5 * 60 * 1000) {
+      this.ensureHotListingIds(false).catch(() => {});
+    }
 
     const url = `/SocialMedia/Home/Index?${qs}`;
 
@@ -452,7 +454,6 @@ class RwcService {
       html = await res.text();
     }
 
-    await hotPromise;
     const parsed = this.parseListingsHtml(html);
     parsed.listings = parsed.listings.map((l) => ({
       ...l,

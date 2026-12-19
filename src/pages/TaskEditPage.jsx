@@ -25,6 +25,8 @@ import {
   schedulesSheetCache,
   seedPortalCards,
   getPortalSnapshot,
+  getCardThumbUrl,
+  fetchPortalCardsInChunks,
 } from '../utils/pageCache';
 
 const HARI_ID = ['Minggu', 'Senin', 'Selasa', 'Rabu', 'Kamis', 'Jumat', 'Sabtu'];
@@ -132,7 +134,7 @@ const TaskEditIgCard = memo(function TaskEditIgCard({
     >
       <div className="relative aspect-[3/4] bg-[#06080D] overflow-hidden flex items-center justify-center">
         {portal?.thumbnail ? (
-          <img src={portal.thumbnail} alt="" loading="lazy" decoding="async" className="w-full h-full object-cover" />
+          <img src={getCardThumbUrl(portal.thumbnail)} alt="" loading="lazy" decoding="async" className="w-full h-full object-cover" />
         ) : (
           <div className="w-full h-full flex flex-col items-center justify-center text-zinc-600 text-xs gap-1">
             <Wand2 className="w-7 h-7 opacity-40" />
@@ -383,7 +385,7 @@ export default function TaskEditPage({
   // Tab 2: Done Edit (Sudah Edit — kolom Nama ME biru #2563EB teks putih)
   const igDoneTasks = useMemo(() => baseIgItems.filter((item) => Boolean(item.meHighlighted)), [baseIgItems]);
 
-  // Group & sort IG tasks by jadwalPosting ascending (terdahulu di paling atas: Senin -> Selasa -> ...)
+  // Group & sort IG tasks by jadwalPosting DESCENDING (terkini di paling atas, terdahulu di bawah; Belum Dijadwalkan di paling bawah)
   const activeIgList = tab === 'done' ? igDoneTasks : igPendingTasks;
   const groupedIgTasks = useMemo(() => {
     const map = new Map();
@@ -394,23 +396,33 @@ export default function TaskEditPage({
       }
       map.get(parsed.sortKey).items.push(item);
     });
-    return Array.from(map.values()).sort((a, b) => a.sortKey.localeCompare(b.sortKey));
+    return Array.from(map.values()).sort((a, b) => {
+      if (a.hasDate && !b.hasDate) return -1;
+      if (!a.hasDate && b.hasDate) return 1;
+      return b.sortKey.localeCompare(a.sortKey);
+    });
   }, [activeIgList]);
 
-  // Tab 3: Edit Video (exact SFRD Content -> Edit Video logic, supports Semua Bulan by default!)
+  // Tab 3: Edit Video (exact SFRD Content -> Edit Video logic, supports Semua Bulan by default, sorted latest first!)
   const videoSourceSchedules = videoScope === 'all_months' ? allMonthsSchedules : schedules;
   const allVideoTasks = useMemo(() => {
-    return videoSourceSchedules.filter((s) => {
-      const typeLow = String(s.type || '').toLowerCase().trim();
-      const statusLow = String(s.status || '').toLowerCase().trim();
-      if (!typeLow.includes('done')) return false;
-      if (!typeLow.includes('video') && !statusLow.includes('video')) return false;
-      if (query.trim()) {
-        const q = query.toLowerCase();
-        return `${s.idListing} ${s.namaMe} ${s.lokasi} ${s.staff} ${s.type} ${s.status}`.toLowerCase().includes(q);
-      }
-      return true;
-    });
+    return videoSourceSchedules
+      .filter((s) => {
+        const typeLow = String(s.type || '').toLowerCase().trim();
+        const statusLow = String(s.status || '').toLowerCase().trim();
+        if (!typeLow.includes('done')) return false;
+        if (!typeLow.includes('video') && !statusLow.includes('video')) return false;
+        if (query.trim()) {
+          const q = query.toLowerCase();
+          return `${s.idListing} ${s.namaMe} ${s.lokasi} ${s.staff} ${s.type} ${s.status}`.toLowerCase().includes(q);
+        }
+        return true;
+      })
+      .sort((a, b) => {
+        const ka = `${parseJadwalPosting(a.tanggal).hasDate ? parseJadwalPosting(a.tanggal).sortKey : '0000-00-00'}T${String(a.jam || '00:00')}`;
+        const kb = `${parseJadwalPosting(b.tanggal).hasDate ? parseJadwalPosting(b.tanggal).sortKey : '0000-00-00'}T${String(b.jam || '00:00')}`;
+        return kb.localeCompare(ka);
+      });
   }, [videoSourceSchedules, query]);
 
   const videoPendingCount = useMemo(
@@ -427,49 +439,54 @@ export default function TaskEditPage({
     });
   }, [allVideoTasks, videoStatus]);
 
-  // Tab 4: Pasca Shoot Tasks from Schedules (exact SFRD TaskDashboardScreen logic: type starts with "done" && status !== "done")
+  // Tab 4: Pasca Shoot Tasks from Schedules (sorted latest first!)
   const pascaTasks = useMemo(() => {
-    return schedules.filter((s) => {
-      const typeLow = String(s.type || '').toLowerCase().trim();
-      const statusLow = String(s.status || '').toLowerCase().trim();
-      if (!typeLow.includes('done') || statusLow === 'done') return false;
-      if (pascaFilter === 'Up Foto' && !`${typeLow} ${statusLow}`.includes('up foto')) return false;
-      if (pascaFilter === 'Edit Video' && !`${typeLow} ${statusLow}`.includes('video')) return false;
-      if (pascaFilter === 'Garis Tanah' && !`${typeLow} ${statusLow}`.includes('garis') && !`${typeLow} ${statusLow}`.includes('tanah')) return false;
-      if (query.trim()) {
-        const q = query.toLowerCase();
-        return `${s.idListing} ${s.namaMe} ${s.lokasi} ${s.staff} ${s.type} ${s.status}`.toLowerCase().includes(q);
-      }
-      return true;
-    });
+    return schedules
+      .filter((s) => {
+        const typeLow = String(s.type || '').toLowerCase().trim();
+        const statusLow = String(s.status || '').toLowerCase().trim();
+        if (!typeLow.includes('done') || statusLow === 'done') return false;
+        if (pascaFilter === 'Up Foto' && !`${typeLow} ${statusLow}`.includes('up foto')) return false;
+        if (pascaFilter === 'Edit Video' && !`${typeLow} ${statusLow}`.includes('video')) return false;
+        if (pascaFilter === 'Garis Tanah' && !`${typeLow} ${statusLow}`.includes('garis') && !`${typeLow} ${statusLow}`.includes('tanah')) return false;
+        if (query.trim()) {
+          const q = query.toLowerCase();
+          return `${s.idListing} ${s.namaMe} ${s.lokasi} ${s.staff} ${s.type} ${s.status}`.toLowerCase().includes(q);
+        }
+        return true;
+      })
+      .sort((a, b) => {
+        const ka = `${parseJadwalPosting(a.tanggal).hasDate ? parseJadwalPosting(a.tanggal).sortKey : '0000-00-00'}T${String(a.jam || '00:00')}`;
+        const kb = `${parseJadwalPosting(b.tanggal).hasDate ? parseJadwalPosting(b.tanggal).sortKey : '0000-00-00'}T${String(b.jam || '00:00')}`;
+        return kb.localeCompare(ka);
+      });
   }, [schedules, pascaFilter, query]);
 
-  // Batch fetch portal thumbnails for visible tasks (ref-guarded to prevent lag)
+  // Progressive parallel chunked portal thumbnail hydration for visible tasks
   useEffect(() => {
+    let cancelled = false;
     const sourceList = tab === 'pasca' ? pascaTasks : tab === 'video' ? editVideoTasks : activeIgList;
-    const missingIds = Array.from(
-      new Set(
-        sourceList
-          .map((x) => String(x.idListing || '').replace(/\D/g, ''))
-          .filter((id) => id && !fetchedIdsRef.current.has(id))
-      )
-    );
-    if (missingIds.length === 0) return;
-    missingIds.forEach((id) => fetchedIdsRef.current.add(id));
+    const ids = sourceList
+      .map((x) => String(x.idListing || '').replace(/\D/g, ''))
+      .filter(Boolean);
+    if (ids.length === 0) return;
 
-    window.rwcApi
-      .fetchListings({ rawListingIds: missingIds.join(','), pageSize: 100, pageNumber: 1 })
-      .then((res) => {
-        if (!res.ok || !res.listings) return;
-        seedPortalCards(res.listings);
+    fetchPortalCardsInChunks(
+      ids,
+      (chunkListings) => {
         setPortalMap((prev) => {
           const next = { ...prev };
-          res.listings.forEach((p) => {
+          chunkListings.forEach((p) => {
             next[String(p.id)] = p;
           });
           return next;
         });
-      });
+      },
+      () => cancelled
+    );
+    return () => {
+      cancelled = true;
+    };
   }, [tab, activeIgList, editVideoTasks, pascaTasks]);
 
   const handleToggleIgEdited = useCallback(
@@ -845,7 +862,7 @@ export default function TaskEditPage({
                   >
                     <div className="relative aspect-[3/4] bg-[#06080D] overflow-hidden flex items-center justify-center">
                       {portal?.thumbnail ? (
-                        <img src={portal.thumbnail} alt="" loading="lazy" decoding="async" className="w-full h-full object-cover" />
+                        <img src={getCardThumbUrl(portal.thumbnail)} alt="" loading="lazy" decoding="async" className="w-full h-full object-cover" />
                       ) : (
                         <div className="w-full h-full flex flex-col items-center justify-center text-zinc-600 text-xs gap-1">
                           <Film className="w-7 h-7 opacity-40" />
@@ -997,7 +1014,7 @@ export default function TaskEditPage({
                 >
                   <div className="relative aspect-[3/4] bg-[#06080D] overflow-hidden flex items-center justify-center">
                     {portal?.thumbnail ? (
-                      <img src={portal.thumbnail} alt="" loading="lazy" decoding="async" className="w-full h-full object-cover" />
+                      <img src={getCardThumbUrl(portal.thumbnail)} alt="" loading="lazy" decoding="async" className="w-full h-full object-cover" />
                     ) : (
                       <div className="w-full h-full flex items-center justify-center text-zinc-600 text-xs">
                         #{cleanId || item.lokasi}

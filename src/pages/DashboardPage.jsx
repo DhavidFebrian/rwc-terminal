@@ -30,7 +30,7 @@ import {
 import MultiSelect from '../components/MultiSelect';
 import { useAutoRefresh } from '../utils/useAutoRefresh';
 import { useLanguage } from '../utils/i18n';
-import { seedPortalCards } from '../utils/pageCache';
+import { seedPortalCards, getCardThumbUrl } from '../utils/pageCache';
 import EditImagesModal from '../components/modals/EditImagesModal';
 import DownloadDesignModal from '../components/modals/DownloadDesignModal';
 import DownloadSelectedModal from '../components/modals/DownloadSelectedModal';
@@ -60,6 +60,7 @@ const INITIAL_FILTERS = {
 
 const ListingCard = memo(function ListingCard({
   item,
+  priority,
   isSelected,
   isDownloading,
   onOpenDetail,
@@ -85,9 +86,10 @@ const ListingCard = memo(function ListingCard({
       <div className="relative aspect-[3/4] bg-[#05070B] overflow-hidden flex items-center justify-center">
         {item.thumbnail ? (
           <img
-            src={item.thumbnail}
+            src={getCardThumbUrl(item.thumbnail)}
             alt={`Listing ${item.id}`}
-            loading="lazy"
+            loading={priority ? 'eager' : 'lazy'}
+            fetchPriority={priority ? 'high' : 'auto'}
             decoding="async"
             className="w-full h-full object-cover"
           />
@@ -815,10 +817,11 @@ export default function DashboardPage({
         ) : viewMode === 'grid' ? (
           <>
             <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4 gap-4">
-              {displayedListings.map((item) => (
+              {displayedListings.map((item, idx) => (
                 <ListingCard
                   key={item.id}
                   item={item}
+                  priority={idx < 12}
                   isSelected={selectedIds.includes(item.id)}
                   isDownloading={quickDownloadingId === item.id}
                   onOpenDetail={onOpenListingDetail}
@@ -888,7 +891,7 @@ export default function DashboardPage({
                         </td>
                         <td className="p-3">
                           <img
-                            src={item.thumbnail}
+                            src={getCardThumbUrl(item.thumbnail)}
                             alt=""
                             loading="lazy"
                             decoding="async"
