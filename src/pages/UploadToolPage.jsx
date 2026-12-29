@@ -442,10 +442,10 @@ export default function UploadToolPage({
           </div>
         )}
 
-        {/* 2-Column Studio: LEFT = Search & Large Listing Preview | RIGHT = Drag & Drop + Monitor */}
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
+        {/* 2-Column Studio: LEFT = Search & Large Listing Preview | RIGHT = Drag & Drop + Monitor (Matched Height) */}
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-stretch">
           {/* LEFT COLUMN (5 cols): Search ID + Large Preview */}
-          <div className="lg:col-span-5 space-y-4">
+          <div className="lg:col-span-5 flex flex-col gap-4">
             <div className="p-4 rounded-2xl bg-[#10131C] border border-white/[0.08] space-y-2">
               <label className="block text-xs font-bold text-zinc-300">
                 Cari & Pilih Nomor Listing ID Tujuan <span className="text-rose-400">*</span>
@@ -467,7 +467,7 @@ export default function UploadToolPage({
           </div>
 
           {/* RIGHT COLUMN (7 cols): Folder + Drag & Drop Queue + Live Process Monitor */}
-          <div className="lg:col-span-7 space-y-4">
+          <div className="lg:col-span-7 flex flex-col gap-4">
             {/* Folder Source Bar */}
             <div className="p-4 rounded-2xl bg-[#10131C] border border-white/[0.08] space-y-2.5">
               <div className="flex items-center justify-between">
@@ -672,9 +672,9 @@ export default function UploadToolPage({
               )}
             </div>
 
-            {/* Live Embedded Browser Process Monitor (NO external Chrome window!) */}
-            <div className="p-4 rounded-2xl bg-[#0D1018] border border-white/[0.08] space-y-2.5">
-              <div className="flex items-center justify-between gap-2">
+            {/* Live Embedded Browser Process Monitor (NO external Chrome window! Stretches to match Left Column) */}
+            <div className="flex-1 flex flex-col p-4 rounded-2xl bg-[#0D1018] border border-white/[0.08] gap-2.5">
+              <div className="flex items-center justify-between gap-2 shrink-0">
                 <div className="flex items-center gap-2 min-w-0">
                   <Monitor className="w-4 h-4 text-amber-400 shrink-0" />
                   <h2 className="text-xs font-bold uppercase tracking-wider text-white truncate">
@@ -702,8 +702,8 @@ export default function UploadToolPage({
               </div>
 
               {/* Status Line + Progress Bar */}
-              <div className="text-[11px] text-amber-300/95 font-medium truncate">{statusMessage}</div>
-              <div className="w-full h-1.5 rounded-full bg-white/[0.06] overflow-hidden">
+              <div className="text-[11px] text-amber-300/95 font-medium truncate shrink-0">{statusMessage}</div>
+              <div className="w-full h-1.5 rounded-full bg-white/[0.06] overflow-hidden shrink-0">
                 <div
                   className={`h-full transition-all duration-200 ${
                     lastResult && !lastResult.ok
@@ -717,12 +717,12 @@ export default function UploadToolPage({
               </div>
 
               {/* Embedded Live Chromium Webview showing login -> filter -> Edit Foto -> slot-by-slot upload */}
-              <div className="w-full h-[460px] rounded-xl overflow-hidden border border-white/10 bg-white">
+              <div className="w-full flex-1 min-h-[640px] rounded-xl overflow-hidden border border-white/10 bg-white flex">
                 <webview
                   ref={webviewRef}
                   src="https://raywhitecipete.net/SocialMedia?returnUrl=%2FSocialMedia%2FHome"
                   partition="persist:rwc-upload-browser"
-                  style={{ width: '100%', height: '100%' }}
+                  style={{ width: '100%', height: '100%', minHeight: '640px', flex: 1 }}
                 />
               </div>
             </div>

@@ -313,6 +313,7 @@ class SheetsService {
       return { ok: false, error: data.message || 'Gagal memperbarui Weekly Meeting.' };
     }
     this.invalidatePrefix('meeting:');
+    this.invalidatePrefix('reels:');
     return { ok: true, data };
   }
 
@@ -353,6 +354,116 @@ class SheetsService {
     }
     this.invalidatePrefix('absensi:');
     return { ok: true, data };
+  }
+
+  // --- Reels Publish Sheet (exact SFRD gid=506914265) ---
+  async getReels(force = false) {
+    const cacheKey = 'reels:all';
+    if (!force) {
+      const hit = this.getCached(cacheKey, 60000);
+      if (hit) return { ok: true, fromCache: true, reels: hit };
+    }
+    const url =
+      'https://docs.google.com/spreadsheets/d/1ydmss-ADSeJpw7KJyQzT44RUNaqu5wJ0UJrIxn_8EmY/gviz/tq?tqx=out:json&gid=506914265&range=B4:H1000';
+    let res;
+    let lastErr;
+    for (let attempt = 1; attempt <= 2; attempt++) {
+      try {
+        res = await fetch(url, { method: 'GET', redirect: 'follow' });
+        lastErr = null;
+        break;
+      } catch (err) {
+        lastErr = err;
+        if (attempt < 2) await new Promise((r) => setTimeout(r, 300));
+      }
+    }
+    if (lastErr) throw lastErr;
+    if (!res.ok) return { ok: false, error: `HTTP ${res.status} saat memuat Reels` };
+
+    const body = await res.text();
+    const startIdx = body.indexOf('google.visualization.Query.setResponse(');
+    if (startIdx < 0) return { ok: false, error: 'Format respons Reels tidak valid' };
+    const afterStart = body.slice(startIdx + 'google.visualization.Query.setResponse('.length);
+    const endIdx = afterStart.lastIndexOf(');');
+    const jsonText = endIdx >= 0 ? afterStart.slice(0, endIdx) : afterStart;
+
+    const parsedJson = JSON.parse(jsonText);
+    const rows = parsedJson?.table?.rows || [];
+
+    const cellText = (cells, pos) => {
+      const cell = cells?.[pos];
+      if (!cell) return '';
+      if (cell.f !== undefined && cell.f !== null && String(cell.f).trim() !== '') {
+        return String(cell.f).trim();
+      }
+      if (cell.v === undefined || cell.v === null) return '';
+      if (typeof cell.v === 'number') {
+        return Number.isInteger(cell.v) ? String(cell.v) : String(cell.v);
+      }
+      return String(cell.v).trim();
+    };
+
+    const extractDriveId = (link = '') => {
+      const m1 = String(link).match(/\/file\/d\/([^/?#]+)/i);
+      if (m1) return m1[1];
+      const m2 = String(link).match(/[?&]id=([^&#]+)/i);
+      if (m2) return m2[1];
+      return '';
+    };
+
+    const normalizeReelDate = (raw = '') => {
+      const str = String(raw || '').trim();
+      if (!str) return '';
+      const iso = str.match(/^(\d{4})-(\d{2})-(\d{2})/);
+      if (iso) return `${iso[1]}-${iso[2]}-${iso[3]}`;
+      const dmy = str.match(/^(\d{1,2})[\/\-](\d{1,2})[\/\-](\d{2,4})/);
+      if (dmy) {
+        let y = Number(dmy[3]);
+        if (y < 100) y += 2000;
+        return `${y}-${String(dmy[2]).padStart(2, '0')}-${String(dmy[1]).padStart(2, '0')}`;
+      }
+      const gvizDate = str.match(/Date\((\d{4}),\s*(\d{1,2}),\s*(\d{1,2})\)/);
+      if (gvizDate) {
+        return `${gvizDate[1]}-${String(Number(gvizDate[2]) + 1).padStart(2, '0')}-${String(gvizDate[3]).padStart(2, '0')}`;
+      }
+      return str;
+    };
+
+    const reels = [];
+    for (let i = 0; i < rows.length; i++) {
+      const cells = rows[i]?.c;
+      if (!Array.isArray(cells)) continue;
+      const idListing = cellText(cells, 1);
+      const driveLink = cellText(cells, 2);
+      if (!idListing && !driveLink) continue;
+
+      const postingCell = cells[3];
+      const postingIg =
+        postingCell?.v === true ||
+        String(postingCell?.f || postingCell?.v || '')
+          .trim()
+          .toLowerCase() === 'true';
+
+      const rawDate = cellText(cells, 4) || (typeof cells[4]?.v === 'string' ? cells[4].v : '');
+      const driveFileId = extractDriveId(driveLink);
+      const thumbnailUrl = driveFileId ? `https://drive.google.com/thumbnail?id=${driveFileId}&sz=w600` : '';
+
+      reels.push({
+        row: i + 5,
+        no: Number(cellText(cells, 0)) || i + 1,
+        idListing,
+        driveLink,
+        driveFileId,
+        thumbnailUrl,
+        postingIg,
+        jadwalPosting: normalizeReelDate(rawDate),
+        namaMe: cellText(cells, 5),
+        catatan: cellText(cells, 6),
+      });
+    }
+
+    this.setCached(cacheKey, reels);
+    return { ok: true, reels };
   }
 
   // --- Saved Captions ---

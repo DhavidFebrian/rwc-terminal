@@ -34,6 +34,7 @@ import {
   getCardThumbUrl,
   fetchPortalCardsInChunks,
 } from '../utils/pageCache';
+import PublishDeskView from '../components/PublishDeskView';
 
 const KETERANGAN_PRESETS = [
   { value: 'HOT PROPERTY', color: 'bg-orange-500/20 text-orange-300 border-orange-500/30' },
@@ -147,7 +148,7 @@ const MeetingCard = memo(function MeetingCard({
       <div className="relative aspect-[3/4] bg-[#06080D] overflow-hidden flex items-center justify-center">
         {portal?.thumbnail ? (
           <img
-            src={getCardThumbUrl(portal.thumbnail)}
+            src={getCardThumbUrl(portal.thumbnail, portal._thumbRev)}
             alt={`Listing ${cleanId}`}
             loading="lazy"
             decoding="async"
@@ -503,30 +504,35 @@ export default function WeeklyMeetingPage({ addToast, settings, onJumpToUpload, 
   }, [filteredListings, loading]);
 
   // Progressive parallel chunked portal thumbnail hydration (first 16 cards appear in ~300ms)
-  useEffect(() => {
-    let cancelled = false;
-    const ids = filteredListings
-      .map((l) => String(l.idListing || '').replace(/\D/g, ''))
-      .filter(Boolean);
-    if (ids.length === 0) return;
+  const syncPortalPhotos = useCallback(
+    (force = false) => {
+      const source = viewTab === 'scheduling' ? listings : filteredListings;
+      const ids = source
+        .map((l) => String(l.idListing || '').replace(/\D/g, ''))
+        .filter(Boolean);
+      if (ids.length === 0) return;
 
-    fetchPortalCardsInChunks(
-      ids,
-      (chunkListings) => {
-        setPortalMap((prev) => {
-          const next = { ...prev };
-          chunkListings.forEach((p) => {
-            next[String(p.id)] = p;
+      fetchPortalCardsInChunks(
+        ids,
+        (chunkListings) => {
+          setPortalMap((prev) => {
+            const next = { ...prev };
+            chunkListings.forEach((p) => {
+              next[String(p.id)] = p;
+            });
+            return next;
           });
-          return next;
-        });
-      },
-      () => cancelled
-    );
-    return () => {
-      cancelled = true;
-    };
-  }, [filteredListings]);
+        },
+        () => false,
+        { force }
+      );
+    },
+    [viewTab, listings, filteredListings]
+  );
+
+  useEffect(() => {
+    syncPortalPhotos(false);
+  }, [syncPortalPhotos]);
 
   const groupedByDate = useMemo(() => {
     const map = new Map();
@@ -537,6 +543,11 @@ export default function WeeklyMeetingPage({ addToast, settings, onJumpToUpload, 
     }
     return Array.from(map.entries()).sort((a, b) => b[0].localeCompare(a[0]));
   }, [filteredListings]);
+
+  const igMonthCount = useMemo(
+    () => listings.filter((i) => String(i.keterangan || '').trim().toLowerCase() === 'ig').length,
+    [listings]
+  );
 
   const unscheduledItems = useMemo(
     () => filteredListings.filter((i) => !String(i.jadwalPosting || '').trim()),
@@ -820,7 +831,7 @@ export default function WeeklyMeetingPage({ addToast, settings, onJumpToUpload, 
         <div>
           <h1 className="text-lg font-bold text-white tracking-tight flex items-center gap-2">
             <ClipboardList className="w-5 h-5 text-amber-400" />
-            <span>Weekly Meeting & Scheduling Desk</span>
+            <span>Weekly Meeting & Publish</span>
           </h1>
           <p className="text-xs text-zinc-400">
             Total <strong className="text-zinc-200">{listings.length}</strong> listing •{' '}
@@ -895,7 +906,7 @@ export default function WeeklyMeetingPage({ addToast, settings, onJumpToUpload, 
             }`}
           >
             <Calendar className="w-3.5 h-3.5" />
-            <span>Scheduling Desk IG ({scheduledItems.length}/{filteredListings.length})</span>
+            <span>Publish ({igMonthCount})</span>
           </button>
         </div>
 
@@ -1045,72 +1056,26 @@ export default function WeeklyMeetingPage({ addToast, settings, onJumpToUpload, 
             </div>
           )
         ) : (
-          /* Scheduling Desk View */
-          <div className="space-y-4">
-            <div className="flex items-center gap-2">
-              <button
-                onClick={() => setSchedTab('unscheduled')}
-                className={`px-4 py-2 rounded-xl text-xs font-semibold border transition-colors ${
-                  schedTab === 'unscheduled'
-                    ? 'bg-amber-400 text-zinc-950 border-amber-300'
-                    : 'bg-[#12151E] text-zinc-400 border-white/[0.07] hover:text-white'
-                }`}
-              >
-                Unscheduled ({unscheduledItems.length})
-              </button>
-              <button
-                onClick={() => setSchedTab('scheduled')}
-                className={`px-4 py-2 rounded-xl text-xs font-semibold border transition-colors ${
-                  schedTab === 'scheduled'
-                    ? 'bg-emerald-500/20 text-emerald-300 border-emerald-500/35'
-                    : 'bg-[#12151E] text-zinc-400 border-white/[0.07] hover:text-white'
-                }`}
-              >
-                Scheduled ({scheduledItems.length})
-              </button>
-            </div>
-
-            <div className="space-y-2.5">
-              {(schedTab === 'unscheduled' ? unscheduledItems : scheduledItems).map((item, idx) => (
-                <div
-                  key={`${item.row || item.no}-${item.colIndex}-${idx}`}
-                  className="p-4 rounded-2xl bg-[#12151E] border border-white/[0.07] flex flex-wrap items-center justify-between gap-3"
-                >
-                  <div className="space-y-1">
-                    <div className="flex items-center gap-2">
-                      <span className="px-2 py-0.5 rounded-md bg-amber-400/15 text-amber-300 font-mono text-xs font-bold">
-                        #{item.idListing}
-                      </span>
-                      <span className="text-xs font-bold text-white">{item.namaMe}</span>
-                      {item.keterangan && (
-                        <span
-                          className={`px-2 py-0.5 rounded-full text-[10px] font-bold border ${getKeteranganBadgeClass(
-                            item.keterangan
-                          )}`}
-                        >
-                          {item.keterangan}
-                        </span>
-                      )}
-                    </div>
-                    <div className="text-[11px] text-zinc-400">
-                      Rapat: {formatIndoDate(item.date)} {item.catatan ? `• ${item.catatan}` : ''}
-                    </div>
-                  </div>
-
-                  <div className="flex items-center gap-2">
-                    <label className="text-[11px] text-zinc-400">Tanggal Posting IG:</label>
-                    <input
-                      type="date"
-                      defaultValue={item.jadwalPosting || ''}
-                      onChange={(e) => handleUpdateScheduleDate(item, e.target.value)}
-                      disabled={busyKey === `sched-${item.row || item.no}-${item.colIndex}`}
-                      className="h-9 px-3 rounded-xl bg-[#0B0D12] border border-white/15 text-xs text-white outline-none focus:border-amber-400/60"
-                    />
-                  </div>
-                </div>
-              ))}
-            </div>
-          </div>
+          /* SFRD Publish Desk View (Feeds, Reels, Scheduling with Date Dividers + Edit Jadwal & Sudah Posted) */
+          <PublishDeskView
+            sheetName={sheetName}
+            listings={listings}
+            portalMap={portalMap}
+            onPortalMapMerge={(chunkListings) => {
+              setPortalMap((prev) => {
+                const next = { ...prev };
+                chunkListings.forEach((p) => {
+                  next[String(p.id)] = p;
+                });
+                return next;
+              });
+            }}
+            busyKey={busyKey}
+            onOpenListingDetail={onOpenListingDetail}
+            onToggleIg={handleTogglePostingIg}
+            onUpdateScheduleDate={handleUpdateScheduleDate}
+            addToast={addToast}
+          />
         )}
       </div>
 

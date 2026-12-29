@@ -122,7 +122,7 @@ const ProductionCard = memo(function ProductionCard({
   const localFolder = canUseLocalPhotos ? localData?.folderPath || '' : '';
   const coverSrc = cleanId
     ? portal?.thumbnail
-      ? getCardThumbUrl(portal.thumbnail)
+      ? getCardThumbUrl(portal.thumbnail, portal._thumbRev)
       : ''
     : canUseLocalPhotos
     ? localCoverUrl || ''
@@ -424,30 +424,34 @@ export default function ProductionPage({ addToast, settings, onJumpToUpload, onJ
   useAutoRefresh(() => loadData(true), 60000, true);
 
   // Progressive parallel chunked portal thumbnail hydration
-  useEffect(() => {
-    let cancelled = false;
-    const ids = schedules
-      .map((s) => String(s.idListing || '').replace(/\D/g, ''))
-      .filter(Boolean);
-    if (ids.length === 0) return;
+  const syncPortalPhotos = useCallback(
+    (force = false) => {
+      const ids = schedules
+        .map((s) => String(s.idListing || '').replace(/\D/g, ''))
+        .filter(Boolean);
+      if (ids.length === 0) return;
 
-    fetchPortalCardsInChunks(
-      ids,
-      (chunkListings) => {
-        setPortalMap((prev) => {
-          const next = { ...prev };
-          chunkListings.forEach((p) => {
-            next[String(p.id)] = p;
+      fetchPortalCardsInChunks(
+        ids,
+        (chunkListings) => {
+          setPortalMap((prev) => {
+            const next = { ...prev };
+            chunkListings.forEach((p) => {
+              next[String(p.id)] = p;
+            });
+            return next;
           });
-          return next;
-        });
-      },
-      () => cancelled
-    );
-    return () => {
-      cancelled = true;
-    };
-  }, [schedules]);
+        },
+        () => false,
+        { force }
+      );
+    },
+    [schedules]
+  );
+
+  useEffect(() => {
+    syncPortalPhotos(false);
+  }, [syncPortalPhotos]);
 
   const handleAutoFillFromPortal = async (idListing) => {
     const cleanId = String(idListing || '').replace(/\D/g, '');

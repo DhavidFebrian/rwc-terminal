@@ -321,16 +321,9 @@ ipcMain.handle('rwc:fetchListings', async (_, filters) => {
   }
 });
 
-ipcMain.handle('rwc:prefetchDetail', async (_, idListing) => {
-  try {
-    const cleanId = String(idListing || '').replace(/\D/g, '');
-    if (cleanId) {
-      rwcService.fetchListingDetailPage(cleanId).catch(() => {});
-    }
-    return true;
-  } catch {
-    return false;
-  }
+ipcMain.handle('rwc:prefetchDetail', async () => {
+  // Disabled hover prefetch to avoid saturating slow ISP links when moving cursor across cards
+  return true;
 });
 
 ipcMain.handle('rwc:getEditableImages', async (_, idListing) => {
@@ -815,18 +808,22 @@ ipcMain.handle('rwc:lookupListing', async (_, idListing) => {
   }
 });
 
-ipcMain.handle('rwc:getListingDetail', async (_, idListing) => {
+ipcMain.handle('rwc:getListingDetail', async (_, arg) => {
   try {
+    const idListing = typeof arg === 'object' ? arg?.idListing : arg;
+    const forceRefresh = typeof arg === 'object' ? Boolean(arg?.forceRefresh) : false;
     const cleanId = String(idListing || '').replace(/\D/g, '');
     if (!cleanId) return { ok: false, error: 'ID Listing tidak valid.' };
-    const detailRes = await rwcService.fetchListingDetailPage(cleanId).catch(() => ({ ok: false, detail: null }));
+    const detailRes = await rwcService
+      .fetchListingDetailPage(cleanId, forceRefresh)
+      .catch(() => ({ ok: false, detail: null }));
     const detail = detailRes.ok ? detailRes.detail : null;
     let images = [];
     if (detail?.gallery?.length > 0) {
       images = detail.gallery.map((url, idx) => ({ Id: idx, Image: url }));
     } else {
       const imgRes = await rwcService
-        .getListingImages(cleanId, 'GetSelectedListingImage')
+        .getListingImages(cleanId, 'GetSelectedListingImage', forceRefresh)
         .catch(() => ({ ok: false, items: [] }));
       images = imgRes.ok ? (imgRes.items || []) : [];
     }
@@ -907,6 +904,15 @@ ipcMain.handle('sheets:getAbsensi', async (_, arg) => {
 ipcMain.handle('sheets:updateAbsensi', async (_, payload) => {
   try {
     return await sheetsService.updateAbsensi(payload);
+  } catch (err) {
+    return { ok: false, error: err.message };
+  }
+});
+
+ipcMain.handle('sheets:getReels', async (_, arg) => {
+  try {
+    const force = typeof arg === 'object' ? Boolean(arg?.force) : Boolean(arg);
+    return await sheetsService.getReels(force);
   } catch (err) {
     return { ok: false, error: err.message };
   }

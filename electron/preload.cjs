@@ -29,7 +29,8 @@ contextBridge.exposeInMainWorld('rwcApi', {
   // Listings
   fetchListings: (filters) => ipcRenderer.invoke('rwc:fetchListings', filters),
   lookupListing: (idListing) => ipcRenderer.invoke('rwc:lookupListing', idListing),
-  getListingDetail: (idListing) => ipcRenderer.invoke('rwc:getListingDetail', idListing),
+  getListingDetail: (idListing, forceRefresh = false) =>
+    ipcRenderer.invoke('rwc:getListingDetail', forceRefresh ? { idListing, forceRefresh: true } : idListing),
   prefetchDetail: (idListing) => ipcRenderer.invoke('rwc:prefetchDetail', idListing),
   getEditableImages: (idListing) => ipcRenderer.invoke('rwc:getEditableImages', idListing),
   getSelectedImages: (idListing) => ipcRenderer.invoke('rwc:getSelectedImages', idListing),
@@ -44,6 +45,7 @@ contextBridge.exposeInMainWorld('rwcApi', {
   mutateWeeklyMeeting: (payload) => ipcRenderer.invoke('sheets:mutateWeeklyMeeting', payload),
   getAbsensi: (monthIndex) => ipcRenderer.invoke('sheets:getAbsensi', monthIndex),
   updateAbsensi: (payload) => ipcRenderer.invoke('sheets:updateAbsensi', payload),
+  getReels: (force) => ipcRenderer.invoke('sheets:getReels', force),
   getCaptions: () => ipcRenderer.invoke('sheets:getCaptions'),
   saveCaption: (payload) => ipcRenderer.invoke('sheets:saveCaption', payload),
 

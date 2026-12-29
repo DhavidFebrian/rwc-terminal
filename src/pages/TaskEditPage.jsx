@@ -134,7 +134,7 @@ const TaskEditIgCard = memo(function TaskEditIgCard({
     >
       <div className="relative aspect-[3/4] bg-[#06080D] overflow-hidden flex items-center justify-center">
         {portal?.thumbnail ? (
-          <img src={getCardThumbUrl(portal.thumbnail)} alt="" loading="lazy" decoding="async" className="w-full h-full object-cover" />
+          <img src={getCardThumbUrl(portal.thumbnail, portal._thumbRev)} alt="" loading="lazy" decoding="async" className="w-full h-full object-cover" />
         ) : (
           <div className="w-full h-full flex flex-col items-center justify-center text-zinc-600 text-xs gap-1">
             <Wand2 className="w-7 h-7 opacity-40" />
@@ -385,7 +385,7 @@ export default function TaskEditPage({
   // Tab 2: Done Edit (Sudah Edit — kolom Nama ME biru #2563EB teks putih)
   const igDoneTasks = useMemo(() => baseIgItems.filter((item) => Boolean(item.meHighlighted)), [baseIgItems]);
 
-  // Group & sort IG tasks by jadwalPosting DESCENDING (terkini di paling atas, terdahulu di bawah; Belum Dijadwalkan di paling bawah)
+  // Group & sort IG tasks: Edit Foto IG = ASCENDING (terdahulu->terkini), Done Edit = DESCENDING (terkini->terdahulu)
   const activeIgList = tab === 'done' ? igDoneTasks : igPendingTasks;
   const groupedIgTasks = useMemo(() => {
     const map = new Map();
@@ -399,11 +399,13 @@ export default function TaskEditPage({
     return Array.from(map.values()).sort((a, b) => {
       if (a.hasDate && !b.hasDate) return -1;
       if (!a.hasDate && b.hasDate) return 1;
-      return b.sortKey.localeCompare(a.sortKey);
+      return tab === 'done'
+        ? b.sortKey.localeCompare(a.sortKey)
+        : a.sortKey.localeCompare(b.sortKey);
     });
-  }, [activeIgList]);
+  }, [activeIgList, tab]);
 
-  // Tab 3: Edit Video (exact SFRD Content -> Edit Video logic, supports Semua Bulan by default, sorted latest first!)
+  // Tab 3: Edit Video (exact SFRD Content -> Edit Video logic, supports Semua Bulan by default, sorted earliest first!)
   const videoSourceSchedules = videoScope === 'all_months' ? allMonthsSchedules : schedules;
   const allVideoTasks = useMemo(() => {
     return videoSourceSchedules
@@ -419,9 +421,13 @@ export default function TaskEditPage({
         return true;
       })
       .sort((a, b) => {
-        const ka = `${parseJadwalPosting(a.tanggal).hasDate ? parseJadwalPosting(a.tanggal).sortKey : '0000-00-00'}T${String(a.jam || '00:00')}`;
-        const kb = `${parseJadwalPosting(b.tanggal).hasDate ? parseJadwalPosting(b.tanggal).sortKey : '0000-00-00'}T${String(b.jam || '00:00')}`;
-        return kb.localeCompare(ka);
+        const pa = parseJadwalPosting(a.tanggal);
+        const pb = parseJadwalPosting(b.tanggal);
+        if (pa.hasDate && !pb.hasDate) return -1;
+        if (!pa.hasDate && pb.hasDate) return 1;
+        const ka = `${pa.hasDate ? pa.sortKey : '9999-99-99'}T${String(a.jam || '00:00')}`;
+        const kb = `${pb.hasDate ? pb.sortKey : '9999-99-99'}T${String(b.jam || '00:00')}`;
+        return ka.localeCompare(kb);
       });
   }, [videoSourceSchedules, query]);
 
@@ -463,31 +469,35 @@ export default function TaskEditPage({
   }, [schedules, pascaFilter, query]);
 
   // Progressive parallel chunked portal thumbnail hydration for visible tasks
-  useEffect(() => {
-    let cancelled = false;
-    const sourceList = tab === 'pasca' ? pascaTasks : tab === 'video' ? editVideoTasks : activeIgList;
-    const ids = sourceList
-      .map((x) => String(x.idListing || '').replace(/\D/g, ''))
-      .filter(Boolean);
-    if (ids.length === 0) return;
+  const syncPortalPhotos = useCallback(
+    (force = false) => {
+      const sourceList = tab === 'pasca' ? pascaTasks : tab === 'video' ? editVideoTasks : activeIgList;
+      const ids = sourceList
+        .map((x) => String(x.idListing || '').replace(/\D/g, ''))
+        .filter(Boolean);
+      if (ids.length === 0) return;
 
-    fetchPortalCardsInChunks(
-      ids,
-      (chunkListings) => {
-        setPortalMap((prev) => {
-          const next = { ...prev };
-          chunkListings.forEach((p) => {
-            next[String(p.id)] = p;
+      fetchPortalCardsInChunks(
+        ids,
+        (chunkListings) => {
+          setPortalMap((prev) => {
+            const next = { ...prev };
+            chunkListings.forEach((p) => {
+              next[String(p.id)] = p;
+            });
+            return next;
           });
-          return next;
-        });
-      },
-      () => cancelled
-    );
-    return () => {
-      cancelled = true;
-    };
-  }, [tab, activeIgList, editVideoTasks, pascaTasks]);
+        },
+        () => false,
+        { force }
+      );
+    },
+    [tab, activeIgList, editVideoTasks, pascaTasks]
+  );
+
+  useEffect(() => {
+    syncPortalPhotos(false);
+  }, [syncPortalPhotos]);
 
   const handleToggleIgEdited = useCallback(
     async (item) => {
@@ -862,7 +872,7 @@ export default function TaskEditPage({
                   >
                     <div className="relative aspect-[3/4] bg-[#06080D] overflow-hidden flex items-center justify-center">
                       {portal?.thumbnail ? (
-                        <img src={getCardThumbUrl(portal.thumbnail)} alt="" loading="lazy" decoding="async" className="w-full h-full object-cover" />
+                        <img src={getCardThumbUrl(portal.thumbnail, portal._thumbRev)} alt="" loading="lazy" decoding="async" className="w-full h-full object-cover" />
                       ) : (
                         <div className="w-full h-full flex flex-col items-center justify-center text-zinc-600 text-xs gap-1">
                           <Film className="w-7 h-7 opacity-40" />
@@ -1014,7 +1024,7 @@ export default function TaskEditPage({
                 >
                   <div className="relative aspect-[3/4] bg-[#06080D] overflow-hidden flex items-center justify-center">
                     {portal?.thumbnail ? (
-                      <img src={getCardThumbUrl(portal.thumbnail)} alt="" loading="lazy" decoding="async" className="w-full h-full object-cover" />
+                      <img src={getCardThumbUrl(portal.thumbnail, portal._thumbRev)} alt="" loading="lazy" decoding="async" className="w-full h-full object-cover" />
                     ) : (
                       <div className="w-full h-full flex items-center justify-center text-zinc-600 text-xs">
                         #{cleanId || item.lokasi}

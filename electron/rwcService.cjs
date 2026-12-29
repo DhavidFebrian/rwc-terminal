@@ -428,7 +428,7 @@ class RwcService {
 
     if (!forceRefresh) {
       const cached = this.listingsCache.get(qs);
-      if (cached && Date.now() - cached.at < 3 * 60 * 1000) {
+      if (cached && Date.now() - cached.at < 2 * 60 * 1000) {
         const enriched = (cached.data.listings || []).map((l) => ({
           ...l,
           isHotListing: Boolean(filters.isHotListing) || this.hotListingIds.has(String(l.id)),
@@ -742,13 +742,15 @@ class RwcService {
     return { ok: true, count: filePaths.length, message: okMsg };
   }
 
-  async fetchListingDetailPage(idListing) {
+  async fetchListingDetailPage(idListing, forceRefresh = false) {
     const cleanId = String(idListing || '').replace(/\D/g, '');
     if (!cleanId) return { ok: false, error: 'ID Listing tidak valid.' };
 
-    const cached = this.detailCache.get(cleanId);
-    if (cached && Date.now() - cached.at < 5 * 60 * 1000) {
-      return { ok: true, detail: cached.detail };
+    if (!forceRefresh) {
+      const cached = this.detailCache.get(cleanId);
+      if (cached && Date.now() - cached.at < 3 * 60 * 1000) {
+        return { ok: true, detail: cached.detail };
+      }
     }
 
     const res = await fetch(`${BASE_URL}/ListingView/Detail/${cleanId}`, {

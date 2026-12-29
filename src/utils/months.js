@@ -23,13 +23,21 @@ export const DAYS_ID = [
   'Sabtu',
 ];
 
-export function getMonthOptions(year = new Date().getFullYear()) {
-  return MONTHS_ID.map((m, idx) => ({
-    index: idx,
-    label: `${m} ${year}`,
-    monthName: m,
-    year,
-  }));
+export function getMonthOptions(baseYear = new Date().getFullYear()) {
+  const startYear = 2026;
+  const endYear = Math.max(2027, Number(baseYear) || 2027);
+  const options = [];
+  for (let y = startYear; y <= endYear; y++) {
+    MONTHS_ID.forEach((m, idx) => {
+      options.push({
+        index: idx,
+        label: `${m} ${y}`,
+        monthName: m,
+        year: y,
+      });
+    });
+  }
+  return options;
 }
 
 export function getCurrentSheetName() {

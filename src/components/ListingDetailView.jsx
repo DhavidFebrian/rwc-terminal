@@ -34,9 +34,11 @@ import {
   Flame,
   Play,
   Pause,
+  RefreshCw,
 } from 'lucide-react';
 import { buildSfrdInstagramCaption, findAgentContact, getAgentAvatarUrl } from '../utils/agents';
 import { useLanguage } from '../utils/i18n';
+import { getPostsPreviewUrl, getMicroThumbUrl, getCardThumbUrl, handleThumbFallback } from '../utils/pageCache';
 
 function normalizeWaPhone(raw = '') {
   let clean = String(raw).replace(/[^\d]/g, '');
@@ -89,16 +91,17 @@ export default function ListingDetailView({
   const [selectedAgentIdx, setSelectedAgentIdx] = useState(0);
   const [followUpMsg, setFollowUpMsg] = useState('');
 
-  useEffect(() => {
-    let active = true;
-    setLoading(true);
-    setSlideIdx(0);
-    setPrevSlideIdx(null);
-    if (listingSummary?.thumbnail) {
-      setImages([listingSummary.thumbnail]);
-    }
-    window.rwcApi.getListingDetail(listingId).then((res) => {
-      if (!active) return;
+  const loadDetail = useCallback(
+    async (forceRefresh = false) => {
+      setLoading(true);
+      if (!forceRefresh) {
+        setSlideIdx(0);
+        setPrevSlideIdx(null);
+        if (listingSummary?.thumbnail) {
+          setImages([listingSummary.thumbnail]);
+        }
+      }
+      const res = await window.rwcApi.getListingDetail(listingId, forceRefresh);
       if (res.ok) {
         const d = res.detail || null;
         setDetail(d);
@@ -114,15 +117,20 @@ export default function ListingDetailView({
             : [];
         setImages(merged);
         setCaption(buildSfrdInstagramCaption({ id: listingId, detail: d, listingSummary }));
+        if (forceRefresh) {
+          addToast({ type: 'success', title: 'Foto Diperbarui', message: `${merged.length} foto terbaru dimuat dari website.` });
+        }
       } else {
         addToast({ type: 'error', title: 'Gagal Memuat Detail', message: res.error });
       }
       setLoading(false);
-    });
-    return () => {
-      active = false;
-    };
-  }, [listingId]);
+    },
+    [listingId]
+  );
+
+  useEffect(() => {
+    loadDetail(false);
+  }, [loadDetail]);
 
   // Smooth directional slide transition helper
   const goToSlide = useCallback(
@@ -202,7 +210,7 @@ export default function ListingDetailView({
     toPreload.forEach((src) => {
       if (src) {
         const img = new Image();
-        img.src = src;
+        img.src = getPostsPreviewUrl(src);
       }
     });
   }, [images, slideIdx]);
@@ -317,6 +325,15 @@ export default function ListingDetailView({
 
         {/* Quick Actions */}
         <div className="flex flex-wrap items-center gap-1.5">
+          <button
+            onClick={() => loadDetail(true)}
+            disabled={loading}
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-white/[0.05] hover:bg-white/[0.1] text-xs font-medium text-zinc-200 border border-white/[0.08]"
+            title="Muat ulang foto terbaru langsung dari website"
+          >
+            <RefreshCw className={`w-3.5 h-3.5 text-amber-400 ${loading ? 'animate-spin' : ''}`} />
+            <span>Refresh Foto</span>
+          </button>
           {onOpenEditImages && (
             <button
               onClick={() => onOpenEditImages(listingId)}
@@ -469,7 +486,8 @@ export default function ListingDetailView({
                       {prevSlideIdx !== null && images[prevSlideIdx] && (
                         <img
                           key={`out-${prevSlideIdx}-${slideAnimKey}`}
-                          src={images[prevSlideIdx]}
+                          src={getPostsPreviewUrl(images[prevSlideIdx])}
+                          onError={(e) => handleThumbFallback(e, images[prevSlideIdx])}
                           alt=""
                           decoding="async"
                           className={`absolute inset-0 w-full h-full object-contain pointer-events-none select-none z-0 ${
@@ -481,8 +499,10 @@ export default function ListingDetailView({
                       {/* Active incoming photo */}
                       <img
                         key={`in-${slideIdx}-${slideAnimKey}`}
-                        src={images[slideIdx]}
+                        src={getPostsPreviewUrl(images[slideIdx])}
+                        onError={(e) => handleThumbFallback(e, images[slideIdx])}
                         alt=""
+                        fetchPriority="high"
                         decoding="async"
                         onClick={() => setLightboxIdx(slideIdx)}
                         className={`relative z-10 w-full h-full object-contain cursor-zoom-in block select-none ${
@@ -494,7 +514,7 @@ export default function ListingDetailView({
                         }`}
                       />
 
-                      {/* Translucent Gradient Thumbnail Strip Overlaid Inside Bottom of 3:4 Photo */}
+                      {/* Translucent Gradient Thumbnail Strip Overlaid Inside Bottom of 3:4 Photo (3KB micro WebP!) */}
                       {images.length > 1 && (
                         <div
                           className="absolute inset-x-0 bottom-0 z-20 pt-8 pb-2.5 px-3 bg-gradient-to-t from-black/85 via-black/45 to-transparent"
@@ -517,7 +537,14 @@ export default function ListingDetailView({
                                     : 'border-white/20 opacity-55 hover:opacity-95'
                                 }`}
                               >
-                                <img src={url} alt="" loading="lazy" decoding="async" className="w-full h-full object-contain" />
+                                <img
+                                  src={getMicroThumbUrl(url)}
+                                  onError={(e) => handleThumbFallback(e, url)}
+                                  alt=""
+                                  loading="lazy"
+                                  decoding="async"
+                                  className="w-full h-full object-contain"
+                                />
                               </button>
                             ))}
                           </div>
@@ -828,7 +855,14 @@ export default function ListingDetailView({
                   onClick={() => setLightboxIdx(idx)}
                   className="group relative w-full break-inside-avoid rounded-2xl overflow-hidden bg-black border border-white/[0.08] hover:border-amber-400/50 transition-colors block"
                 >
-                  <img src={url} alt="" loading="lazy" className="w-full h-auto object-contain block" />
+                  <img
+                    src={getCardThumbUrl(url)}
+                    onError={(e) => handleThumbFallback(e, url)}
+                    alt=""
+                    loading="lazy"
+                    decoding="async"
+                    className="w-full h-auto object-contain block"
+                  />
                   <span className="absolute top-2 left-2 px-2 py-0.5 rounded-md bg-black/80 text-[10px] font-mono font-bold text-white">
                     #{idx + 1}
                   </span>

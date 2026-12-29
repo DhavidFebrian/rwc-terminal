@@ -30,7 +30,7 @@ import {
 import MultiSelect from '../components/MultiSelect';
 import { useAutoRefresh } from '../utils/useAutoRefresh';
 import { useLanguage } from '../utils/i18n';
-import { seedPortalCards, getCardThumbUrl } from '../utils/pageCache';
+import { seedPortalCards, getCardThumbUrl, handleThumbFallback } from '../utils/pageCache';
 import EditImagesModal from '../components/modals/EditImagesModal';
 import DownloadDesignModal from '../components/modals/DownloadDesignModal';
 import DownloadSelectedModal from '../components/modals/DownloadSelectedModal';
@@ -87,6 +87,7 @@ const ListingCard = memo(function ListingCard({
         {item.thumbnail ? (
           <img
             src={getCardThumbUrl(item.thumbnail)}
+            onError={(e) => handleThumbFallback(e, item.thumbnail)}
             alt={`Listing ${item.id}`}
             loading={priority ? 'eager' : 'lazy'}
             fetchPriority={priority ? 'high' : 'auto'}
@@ -323,7 +324,7 @@ export default function DashboardPage({
   );
 
   useEffect(() => {
-    loadListings(appliedFilters);
+    loadListings(appliedFilters, false);
   }, [appliedFilters, loadListings]);
 
   // Handle quick search clear (X) from titlebar: reset ID filter & immediately refresh listings
@@ -336,7 +337,7 @@ export default function DashboardPage({
     }
   }, [quickResetTick, loadListings]);
 
-  // Silent background auto-refresh every 30 seconds (plus window focus via useAutoRefresh)
+  // Silent background auto-refresh every 30 seconds (plus window focus) — keeps HTTP cache hot for unchanged photos!
   useAutoRefresh(() => {
     window.rwcApi.fetchListings({ ...appliedFilters, forceRefresh: true }).then((res) => {
       if (res.ok && res.listings) {
@@ -891,7 +892,7 @@ export default function DashboardPage({
                         </td>
                         <td className="p-3">
                           <img
-                            src={getCardThumbUrl(item.thumbnail)}
+                            src={getCardThumbUrl(item.thumbnail, item._thumbRev)}
                             alt=""
                             loading="lazy"
                             decoding="async"
